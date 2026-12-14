@@ -62,7 +62,14 @@ function diploma(array $q): ?array {
         'taxi' => $taxi ? (int) $q['m'] : null,
         // Sightseeing: funnet (v) av i alt (w), og sekundene (x) når alle ble funnet. Ugyldige tall gir ingen linje.
         'sights' => sights($q),
+        // Nissens slede i stedet for flyet: bare j=1 gir det, alt annet er flyet.
+        'sleigh' => ($q['j'] ?? '') === '1',
     ];
+}
+
+/** «an Airbus A320» eller «Santa's sleigh». Samme ordlyd som CRAFT_NAME i web/src/plane.ts. */
+function craft_name(array $d): string {
+    return $d['sleigh'] ? "Santa's sleigh" : 'an Airbus A320';
 }
 
 /** Sightseeing fra adressen: ['found', 'total', 'seconds'] eller null. Tiden gjelder bare når alle er funnet. */
@@ -112,7 +119,8 @@ function query(array $d): string {
     return http_build_query(['n' => $d['name'], 'a' => $d['icao'], 'r' => $d['runway'], 's' => $d['stars'], 'k' => $d['kt'],
         'f' => $d['fpm'], 'c' => $d['cross'], 't' => $d['past'], 'd' => $d['date']]
         + ($d['stand'] === null ? [] : ['g' => $d['stand'], 'm' => $d['taxi']])
-        + ($d['sights'] === null ? [] : ['v' => $d['sights']['found'], 'w' => $d['sights']['total']] + ($d['sights']['seconds'] === null ? [] : ['x' => $d['sights']['seconds']])));
+        + ($d['sights'] === null ? [] : ['v' => $d['sights']['found'], 'w' => $d['sights']['total']] + ($d['sights']['seconds'] === null ? [] : ['x' => $d['sights']['seconds']]))
+        + ($d['sleigh'] ? ['j' => 1] : []));
 }
 
 /** «Kjevik» fra «Kristiansand Airport, Kjevik». */

@@ -50,6 +50,16 @@ for bad in '{"a":"XXXX","r":"25"}' '{"a":"ENCN","r":"03"}' '{"a":"ENBO","r":"99X
 done
 # Takset til en stand: linja kommer med på siden og i bildelenka, og rare verdier tas ikke med
 with() { php -r '$q = json_decode($argv[1], true) + json_decode($argv[2], true); echo json_encode($q);' "$good" "$1"; }
+# Nissens slede: j=1 bytter navnet i tittel og bilde, og følger med i bildelenka. Andre verdier er flyet.
+sleigh=$(with '{"j":"1"}')
+page index.php "$sleigh" > "$out/sleigh.html"
+grep -q "Morten Ø landed Santa&#039;s sleigh at Bodø Airport" "$out/sleigh.html" || fail 'sleden mangler i tittelen'
+grep -q 'd=2026-11-20&amp;j=1"' "$out/sleigh.html" || fail 'sleden mangler i bildelenka'
+page image.php "$sleigh" > "$out/sleigh.png"
+! cmp -s "$out/sleigh.png" "$out/diploma.png" || fail 'sleden syntes ikke i bildet'
+page index.php "$(with '{"j":"2"}')" > "$out/nosleigh.html"
+grep -q 'landed an Airbus A320' "$out/nosleigh.html" || fail 'j=2 skal være flyet'
+
 taxi=$(with '{"g":"17","m":"182"}')
 page index.php "$taxi" > "$out/taxi.html"
 grep -q 'and taxied to stand 17 in 3:02' "$out/taxi.html" || fail 'taksingen mangler i beskrivelsen'

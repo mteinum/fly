@@ -1,5 +1,10 @@
 /* Flyets tilstand. */
 
+/** Det spilleren flyr: flyet, eller nissens slede (I bytter). Bare utseende, lyd og navn skiller dem; flymodellen er den samme. */
+export type Craft = "plane" | "sleigh";
+/** Navnet slik det står på diplomet og i bildeteksten. Delingssiden har de samme (craft_name i web/public/share/lib.php). */
+export const CRAFT_NAME: Record<Craft, string> = { plane: "an Airbus A320", sleigh: "Santa's sleigh" };
+
 export type PlaneState = "fly" | "landed" | "crash" | "outside";
 
 /** Det som ble målt i det hjulene tok bakken. */

@@ -64,7 +64,7 @@ $drawStar = function (float $cx, float $cy, float $r, int $color) use ($im): voi
 $text('D I P L O M A', W / 2, 114, 42, $font('Serif-Bold'), $title);
 $text('awarded to', W / 2, 158, 18, $font('Serif-Italic'), $soft);
 $text($d['name'] !== '' ? $d['name'] : 'a skilled pilot', W / 2, 222, 40, $font('Serif-Bold'), $white);
-$text("for landing an Airbus A320 at {$d['airport']} ({$d['icao']}), runway {$d['runway']}", W / 2, 274, 19, $font('Serif'), $soft);
+$text("for landing " . craft_name($d) . " at {$d['airport']} ({$d['icao']}), runway {$d['runway']}", W / 2, 274, 19, $font('Serif'), $soft);
 for ($i = 0; $i < 5; $i++) {
     $drawStar(W / 2 + ($i - 2) * 62, 334, 25, $i < $d['stars'] ? $star : $dim);
 }

@@ -14,7 +14,8 @@ import { addGroundDetail, type GroundDetail } from "./groundDetail";
 import { airportSigns, buildSigns } from "./airportSigns";
 import { buildRunwayDecal } from "./runwayDecal";
 import { buildAirportGround, buildTaxiRoute, taxiLightPositions } from "./taxiDecal";
-import type { Plane } from "./plane";
+import type { Craft, Plane } from "./plane";
+import { buildSleigh, SLEIGH_FRONT_M, SLEIGH_REAR_M } from "./sleighModel";
 import type { RGB } from "./sky";
 import { CHURCH_TOWER_HALF_WIDTH, LIGHTHOUSE_RADIUS } from "./physics";
 import { buildingMesh } from "./footprints";
@@ -88,6 +89,11 @@ export class GlRenderer {
   private footprintMat: THREE.MeshLambertMaterial | null = null;
   private plane: THREE.Group;
   private gear = new THREE.Group();
+  /** Nissens slede (SYNTETISK, se sleighModel.ts): tegnes i stedet for flyet når `craft` er «sleigh». */
+  private sleigh = buildSleigh();
+  /** Kursen det utvendige kameraet bak sleden ser langs: henger litt etter i svingene. */
+  private chaseHdg = 0;
+  private chaseAt = 0;
   /** Klaffer (bak) og slats (foran) på vingene: hver plate glir ut og vipper ned med klaffstillingen. */
   private highLift: { panel: THREE.Mesh; chord: number; slat: boolean }[] = [];
   /** Luftbremser: plater oppå vingene som vippes opp. */
@@ -212,7 +218,7 @@ export class GlRenderer {
     this.buildTower();
     this.figures = new Figures(t);
     this.scene.add(this.figures.group);
-    this.scene.add(this.runwayLights, this.taxiLights, this.lamps, this.plane, this.shadow, this.towerMesh);
+    this.scene.add(this.runwayLights, this.taxiLights, this.lamps, this.plane, this.sleigh.obj, this.sleigh.trail, this.shadow, this.towerMesh);
 
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
@@ -437,6 +443,8 @@ export class GlRenderer {
   private figures: Figures;
   /** Kikkertens forstørrelse i tårnkameraet (1 = uten). Settes av main.ts før hvert bilde. */
   towerZoom = 1;
+  /** Det som tegnes: flyet eller nissens slede (settes av main.ts fra spilltilstanden). */
+  craft: Craft = "plane";
   private taxiRoute: THREE.Object3D[] = [];
   /** Tegn ruta til standen (eller fjern den med null). Kalles når ruta er ny, ikke hvert bilde. */
   setTaxiRoute(plan: { route: [number, number][]; stand: { at: [number, number] } } | null): void {
@@ -990,6 +998,7 @@ export class GlRenderer {
   render(P: Plane, cam: Camera, env: Environment, spectator?: [number, number, number], zoom?: { x: number; y: number; sizeM: number }): void {
     const { cell } = this.t, x = P.x * cell, z = P.y * cell;
     const fx = Math.sin(P.hdg), fz = -Math.cos(P.hdg);
+    const sleigh = this.craft === "sleigh", now = performance.now() / 1000;
     // Kurs om Y (med klokka sett ovenfra = negativ vinkel), nese opp om X, høyre vinge ned om Z
     this.plane.position.set(x, P.alt, z);
     this.plane.rotation.set(P.pitch, -P.hdg, -P.roll);
@@ -1014,6 +1023,16 @@ export class GlRenderer {
 
     const ground = Math.max(0, this.t.heightAt(P.x, P.y));
     this.shadow.position.set(x, ground + 0.6, z);
+    if (sleigh) {
+      // sledens skygge: smal og lang, med midten der spannets midte er
+      const mid = (SLEIGH_FRONT_M - SLEIGH_REAR_M) / 2;
+      this.shadow.position.set(x + fx * mid, ground + 0.6, z + fz * mid);
+      this.shadow.scale.set(0.11, 1, 0.56);
+      this.shadow.rotation.y = -P.hdg;
+    } else {
+      this.shadow.scale.set(1, 1, 1);
+      this.shadow.rotation.y = 0;
+    }
     this.shadow.visible = cam !== "cockpit" && P.alt - ground < 800 && env.sky.night < 0.5;
 
     // landingslys: forover og litt ned
@@ -1043,6 +1062,17 @@ export class GlRenderer {
       this.camera.position.set(...view.eye);
       this.camera.rotation.order = "YXZ";
       this.camera.rotation.set(view.headPitch, -view.yaw, 0);
+    } else if (cam === "external" && sleigh) {
+      // Bak sleden: nærmere og lavere enn bak flyet (spannet er 19 m langt), og kursen henger etter i svingene,
+      // så sleden svinger ut i bildet før kameraet følger. Et hopp (ny innflyging) følges med en gang.
+      const dt = Math.min(0.1, Math.max(0, now - this.chaseAt)), turn = Math.atan2(Math.sin(P.hdg - this.chaseHdg), Math.cos(P.hdg - this.chaseHdg));
+      this.chaseHdg = Math.abs(turn) > 0.6 || now - this.chaseAt > 0.5 ? P.hdg : this.chaseHdg + turn * (1 - Math.exp(-dt / 0.35));
+      this.chaseAt = now;
+      const cx = Math.sin(this.chaseHdg), cz = -Math.cos(this.chaseHdg);
+      this.camera.clearViewOffset();
+      this.camera.position.set(x - cx * 17, P.alt + 12, z - cz * 17);
+      this.camera.rotation.order = "XYZ";
+      this.camera.lookAt(x + cx * 10, P.alt + 1.5, z + cz * 10);
     } else if (cam === "external") {
       this.camera.clearViewOffset();
       this.camera.position.set(x - fx * 88, P.alt + 22, z - fz * 88);
@@ -1056,6 +1086,15 @@ export class GlRenderer {
       this.camera.rotation.order = "YXZ";
       this.camera.rotation.set(P.pitch, -P.hdg, -P.roll);
     }
+    // Sleden står der flyet står, med samme stilling, og tegnes i stedet for det
+    const shown = this.plane.visible;
+    this.plane.visible = shown && !sleigh;
+    this.sleigh.obj.visible = shown && sleigh;
+    this.sleigh.trail.visible = sleigh;
+    this.sleigh.obj.position.copy(this.plane.position);
+    this.sleigh.obj.rotation.copy(this.plane.rotation);
+    if (sleigh) this.sleigh.update({ now, spd: P.spd, gear: P.gear, flying: P.state === "fly" });
+    this.landingLight.color.setHex(sleigh ? 0xffb8a0 : 0xfff2d8); // Rudolfs mule lyser rødere enn landingslyset
     this.applyEnvironment(env);
     this.figures.update(this.figureState.on, { now: performance.now() / 1000, plane: this.plane.position, night: env.sky.night, ...this.figureState }, this.camera.position);
     this.groundDetail.setTime(performance.now() / 1000);

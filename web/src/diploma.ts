@@ -2,7 +2,7 @@
  * Diplomet er en spillpremie, ikke et sertifikat. Karakteren regnes fra det flymodellen målte
  * i landingsøyeblikket; grensene er valgt for spillets skyld, ikke hentet fra flyoperative krav. */
 import { sightsLine } from "./sights";
-import type { Touchdown } from "./plane";
+import { CRAFT_NAME, type Craft, type Touchdown } from "./plane";
 
 export interface Grade {
   stars: number; // 1-5
@@ -30,6 +30,8 @@ export function gradeLanding(td: Touchdown): Grade {
 
 export interface DiplomaData {
   name: string;
+  /** Det som ble landet: flyet (når feltet mangler) eller nissens slede. Står i teksten og i delingslenka (j=1). */
+  craft?: Craft;
   airportName: string; // «Stavanger Airport, Sola»
   icao: string;
   touchdown: Touchdown;
@@ -51,7 +53,7 @@ export const taxiLine = (d: DiplomaData): string =>
   d.taxiDone ? `and taxied to stand ${d.taxiDone.stand} in ${Math.floor(d.taxiDone.seconds / 60)}:${String(Math.floor(d.taxiDone.seconds % 60)).padStart(2, "0")}` : "";
 
 export const shareText = (d: DiplomaData): string =>
-  `I landed an Airbus A320 at ${d.airportName.split(",").pop()!.trim()}, runway ${d.touchdown.runway}: ${"★".repeat(d.grade.stars)}${"☆".repeat(5 - d.grade.stars)} ${d.grade.title}.`;
+  `I landed ${CRAFT_NAME[d.craft ?? "plane"]} at ${d.airportName.split(",").pop()!.trim()}, runway ${d.touchdown.runway}: ${"★".repeat(d.grade.stars)}${"☆".repeat(5 - d.grade.stars)} ${d.grade.title}.`;
 
 /** Lenka som deles: delingssiden på serveren tegner diplomet fra tallene, så forhåndsvisningen viser det. */
 export function shareUrl(siteUrl: string, d: DiplomaData): string {
@@ -67,6 +69,7 @@ export function shareUrl(siteUrl: string, d: DiplomaData): string {
     q.set("v", String(d.sights.found)); q.set("w", String(d.sights.total));
     if (d.sights.found === d.sights.total && d.sights.seconds !== null) q.set("x", String(Math.floor(d.sights.seconds)));
   }
+  if (d.craft === "sleigh") q.set("j", "1"); // nissens slede (j for jul)
   return `${siteUrl}share/?${q}`;
 }
 
@@ -93,7 +96,7 @@ export function drawDiploma(canvas: HTMLCanvasElement, d: DiplomaData, photo: Ca
   text("D I P L O M A", 96, `600 58px ${SERIF}`, "#f0d48a");
   text("awarded to", 150, `italic 24px ${SERIF}`, "#d6dbe6");
   text(d.name.trim() || "a skilled pilot", 204, `600 54px ${SERIF}`, "#ffffff");
-  text(`for landing an Airbus A320 at ${d.airportName} (${d.icao}), runway ${d.touchdown.runway}`, 266, `26px ${SERIF}`, "#e6eaf2");
+  text(`for landing ${CRAFT_NAME[d.craft ?? "plane"]} at ${d.airportName} (${d.icao}), runway ${d.touchdown.runway}`, 266, `26px ${SERIF}`, "#e6eaf2");
 
   // stjerner og karakter
   g.font = `52px ${SANS}`; g.textAlign = "center"; g.textBaseline = "middle";

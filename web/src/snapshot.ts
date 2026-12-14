@@ -1,7 +1,7 @@
 /* Bilde til deling: det spilleren ser akkurat nå, med en stripe nederst som sier hvor flyet er.
  * Teksten bygges her (ren funksjon, testet); selve bildet settes sammen i composeSnapshot. */
 import { osloTime } from "./clock";
-import type { Plane } from "./plane";
+import { CRAFT_NAME, type Craft, type Plane } from "./plane";
 import { namesInPhoto } from "./sights";
 import type { Terrain } from "./terrain";
 
@@ -34,7 +34,7 @@ export function nearestPlace(t: Terrain, x: number, y: number): string | null {
 }
 
 /** `airport.name` er navnet spillet viser (fra utsnittet), ikke navnet i flyplassdataene. */
-export function snapshotInfo(t: Terrain, airport: { icao: string; name: string }, P: Plane, timeMs: number, inPicture: string[] = []): SnapshotInfo {
+export function snapshotInfo(t: Terrain, airport: { icao: string; name: string }, P: Plane, timeMs: number, inPicture: string[] = [], craft: Craft = "plane"): SnapshotInfo {
   const place = nearestPlace(t, P.x, P.y), name = airport.name, when = osloTime(timeMs);
   const headline = P.state === "landed" ? `${P.parked ? "Parked" : "On the ground"} at ${name}`
     : P.state === "crash" ? `Crashed${place ? ` near ${place}` : ""}`
@@ -45,7 +45,7 @@ export function snapshotInfo(t: Terrain, airport: { icao: string; name: string }
   const flying = P.state === "fly" ? ` · ${Math.round((P.alt * FT) / 10) * 10} ft · ${Math.round(P.spd * KT)} kt` : "";
   return {
     headline,
-    detail: [`Airbus A320${flying}`, `${airport.icao} ${name} · ${when.day} ${MONTHS[when.month - 1]} ${when.year} ${clock}`],
+    detail: [`${craft === "sleigh" ? CRAFT_NAME.sleigh : "Airbus A320"}${flying}`, `${airport.icao} ${name} · ${when.day} ${MONTHS[when.month - 1]} ${when.year} ${clock}`],
     fileName: `fly-teinum-${airport.icao}-${when.year}-${String(when.month).padStart(2, "0")}-${String(when.day).padStart(2, "0")}-${clock.replace(":", "")}`,
   };
 }

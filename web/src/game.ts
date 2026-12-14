@@ -6,7 +6,7 @@ import { gradeLanding } from "./diploma";
 import { type FlightLog, FlightLogger } from "./flightlog";
 import { type Keys, moveFlaps, park, setAutobrake, softStick, TAXI_ENTRY, startApproach, toggleGear, toggleSpeedBrake, update, type Wind, windFrom } from "./physics";
 import { Recorder, REPLAY_HOLD } from "./replay";
-import { newPlane, type Plane } from "./plane";
+import { newPlane, type Craft, type Plane } from "./plane";
 import { clock, type Sight, sightsFrom, visitSights } from "./sights";
 import { type SkyState, skyState } from "./sky";
 import { sunPosition } from "./sun";
@@ -92,6 +92,8 @@ export interface Game {
   towerZoom: number;
   /** Morofigurene (figures.ts) vises. L slår dem av og på. */
   figures: boolean;
+  /** Flyet eller nissens slede (I bytter, ?craft=sleigh starter med sleden). Sleden har ikke cockpit. */
+  craft: Craft;
   /** Fartsvektoren («fuglen») på PFD: viser hvor flyet er på vei over bakken. P slår den av og på. */
   flightPathVector: boolean;
   /** Vinden: hvor den kommer fra (sann retning i grader) og middelvinden i knop, og det samme som fart i rutenettet.
@@ -326,6 +328,7 @@ export function createGame(terrain: Terrain, focus: HTMLElement, weather: Weathe
     nd: { rangeNm: ND_RANGES[0], terrain: true },
     flightPathVector: false,
     figures: params.get("fun") !== "0", // ?fun=0: start uten morofigurene
+    craft: params.get("craft") === "sleigh" ? "sleigh" : "plane",
     towerZoom: TOWER_ZOOMS.includes(Number(params.get("zoom"))) ? Number(params.get("zoom")) : 1, // ?zoom=4: start med kikkerten
     taxiPlan: null,
     taxiResult: null,
@@ -428,7 +431,18 @@ export function createGame(terrain: Terrain, focus: HTMLElement, weather: Weathe
       } else if (again) reset();
     },
   };
-  const toggleCam = () => { game.cam = CAMERAS[(CAMERAS.indexOf(game.cam) + 1) % CAMERAS.length]; game.look = "forward"; };
+  // Sleden har ingen cockpit: instrumentpanelet hører flyet til
+  const toggleCam = () => {
+    const cams = game.craft === "sleigh" ? CAMERAS.filter((c) => c !== "cockpit") : CAMERAS;
+    game.cam = cams[(cams.indexOf(game.cam) + 1) % cams.length];
+    game.look = "forward";
+  };
+  const toggleCraft = () => {
+    game.craft = game.craft === "sleigh" ? "plane" : "sleigh";
+    if (game.craft === "sleigh" && game.cam === "cockpit") { game.cam = "external"; game.look = "forward"; }
+    say(game.craft === "sleigh" ? "Santa's sleigh" : "Airbus A320", 2);
+  };
+  if (game.craft === "sleigh" && game.cam === "cockpit") game.cam = "external";
   /** Se opp eller ned i cockpit. Samme tast en gang til ser fram igjen. */
   const lookTo = (dir: "up" | "down") => { if (game.cam === "cockpit") game.look = game.look === dir ? "forward" : dir; };
 
@@ -439,6 +453,7 @@ export function createGame(terrain: Terrain, focus: HTMLElement, weather: Weathe
     if (e.code === "KeyE") game.time += TIME_STEP_MS;
     if (e.repeat) return;
     if (e.code === "KeyC") toggleCam();
+    if (e.code === "KeyI") toggleCraft();
     if (e.code === "KeyR") reset();
     if (e.code === "KeyT") {
       // neste bane; etter den siste kommer turene, og så første bane igjen
@@ -478,6 +493,7 @@ export function createGame(terrain: Terrain, focus: HTMLElement, weather: Weathe
     for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, () => { K[k] = false; });
   });
   document.getElementById("tCam")!.onclick = toggleCam;
+  document.getElementById("tSleigh")!.onclick = toggleCraft;
   document.getElementById("tPark")!.onclick = () => park(P, say);
   document.getElementById("tAuto")!.onclick = () => setAutopilot(!game.autopilot);
   document.getElementById("tGear")!.onclick = () => toggleGear(P, say);

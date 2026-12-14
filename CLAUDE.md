@@ -58,6 +58,8 @@ web/        Vite + TypeScript + three.js (kun til tegning), ingen spillmotor
     sights.ts      sightseeing: signalbyggene (stedsnavn av typen «landemerke») finnes ved å fly over dem og
                    fotograferes med K (midt i bildet, innen 1,5 km, fri sikt); teller, kart, diplom og bildets overskrift
     flightlog.ts   flylogg per innflyging (UTM 33, sann kurs); O laster ned, utviklingsserveren lagrer i data/flights/
+    sleighModel.ts nissens slede med ni reinsdyr, et alternativ til flyet (I, `game.craft`, ?craft=sleigh). Samme flymodell;
+                   bare utseende, kamera og navn (CRAFT_NAME i plane.ts) skiller. Ingen cockpit. Syntetisk
     replay.ts      opptak av de siste 5 s og reprise utenfra etter krasj
     sun.ts         solas posisjon fra tid og sted
     sky.ts         himmelfarger og lysstyrke fra solhøyden
@@ -216,7 +218,7 @@ cd pipeline && uv run python tests/ais_reference.py   # lag fasiten for skipstje
   henter fra adsb.lol, som tillater 500 forespørsler i døgnet uten nøkkel: den spør høyst hvert 45. sekund per
   flyplass, bare mens noen spiller, og stopper på 440 per døgn (regnskapet ligger i traffic/cache/lock). Delingssiden (share/) lagrer ingenting og tar ikke imot
   opplastinger: diplomet tegnes fra tallene i adressen, og alt derfra avgrenses i lib.php. Titlene der må holdes
-  like TITLES i web/src/diploma.ts, linja om taksing (taxi_line) lik taxiLine samme sted, og linja om sightseeing (sights_line) lik sightsLine i web/src/sights.ts. Skipstjenesten (ais/) lagrer bare siste skipsposisjoner (ais/cache/, sperret
+  like TITLES i web/src/diploma.ts, navnet på det som ble landet (craft_name) likt CRAFT_NAME i web/src/plane.ts, linja om taksing (taxi_line) lik taxiLine samme sted, og linja om sightseeing (sights_line) lik sightsLine i web/src/sights.ts. Skipstjenesten (ais/) lagrer bare siste skipsposisjoner (ais/cache/, sperret
   for direkte henting) og ingenting om besøkende; eneste inndata er flyplasskoden, som må finnes i areas.json.
   Den lytter på Kystverkets strøm bare når noen spiller, etter at svaret er sendt, og én om gangen.
 - PHP kjøres ikke direkte på denne maskinen, men i en container:

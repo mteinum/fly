@@ -27,6 +27,8 @@ describe("karakter for landingen", () => {
   it("lager en tekst til deling med stedsnavn, bane og stjerner", () => {
     const text = shareText({ name: "", airportName: "Stavanger Airport, Sola", icao: "ENZV", touchdown: { ...good, runway: "18" }, grade: gradeLanding({ ...good, fpm: 300 }), date: new Date() });
     expect(text).toBe("I landed an Airbus A320 at Sola, runway 18: ★★★★☆ Nice landing.");
+    const sleigh = shareText({ name: "", craft: "sleigh", airportName: "Mehamn Airport", icao: "ENMH", touchdown: { ...good, runway: "17" }, grade: gradeLanding(good), date: new Date() });
+    expect(sleigh).toBe("I landed Santa's sleigh at Mehamn Airport, runway 17: ★★★★★ Butter landing.");
   });
 });
 
@@ -36,6 +38,9 @@ describe("lenke til delingssiden", () => {
     const url = new URL(shareUrl("https://fly.teinum.no/", { name: " Morten Ø ", airportName: "Bodø Airport", icao: "ENBO", touchdown: td, grade: gradeLanding(td), date: new Date(2026, 10, 20) }));
     expect(url.origin + url.pathname).toBe("https://fly.teinum.no/share/");
     expect(Object.fromEntries(url.searchParams)).toEqual({ n: "Morten Ø", a: "ENBO", r: "25", s: "5", k: "111", f: "183", c: "0.0", t: "153", d: "2026-11-20" });
+    // nissens slede: j=1 (delingssiden leser det i lib.php). Flyet har ikke feltet.
+    const sleigh = new URL(shareUrl("https://fly.teinum.no/", { name: "", craft: "sleigh", airportName: "Bodø Airport", icao: "ENBO", touchdown: td, grade: gradeLanding(td), date: new Date(2026, 10, 20) }));
+    expect(sleigh.searchParams.get("j")).toBe("1");
   });
 
   it("tar med taksingen i lenka og på diplomet når flyet ble takset til en stand, ellers ikke", () => {

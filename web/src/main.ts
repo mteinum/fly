@@ -483,7 +483,7 @@ const MAX_TRANSIT_LABELS = 8;
     const s = game.ships.find((s) => s.id === reached.id);
     if (!s || game.replay || game.P.state !== "fly") return;
     renderer.render(game.P, game.cam, game.env, undefined, { x: s.x, y: s.y, sizeM: s.lengthM });
-    const info = snapshotInfo(terrain, chosen, game.P, game.time);
+    const info = snapshotInfo(terrain, chosen, game.P, game.time, [], game.craft);
     info.headline = [reached.name, s.detail].filter(Boolean).join(" · ");
     const shot = composeSnapshot([glCanvas], glCanvas.width, glCanvas.height, info);
     draw3d();
@@ -586,6 +586,7 @@ const MAX_TRANSIT_LABELS = 8;
   }
 
   const draw3d = (): void => {
+    renderer.craft = game.craft;
     if (game.replay) renderer.render(game.replay.plane, "replay", game.env, game.replay.spectator);
     else { renderer.towerZoom = game.towerZoom; renderer.render(game.P, game.cam, game.env); }
   };
@@ -644,7 +645,7 @@ const MAX_TRANSIT_LABELS = 8;
       game.msg.t = 1;
     } else if (landed && game.P.parked && game.P.touchdown && !diploma.open && !diplomaShown && !clean && landingPhoto && game.parkedS >= (game.parkedShort ? PARKED_SHORT_WAIT_S : 0)) {
       // Parkert et stykke fra standen: diplomet venter litt, så piloten rekker å slippe bremsen og kjøre helt fram
-      diploma.show({ airportName: chosen.name, icao: chosen.icao, touchdown: game.P.touchdown, taxi: game.taxiResult, taxiDone: game.taxiDone, sights: game.sights.list.length ? { found: game.sights.found, total: game.sights.list.length, seconds: game.sights.doneS } : null }, landingPhoto, () => { diploma.hide(); game.restart(); });
+      diploma.show({ craft: game.craft, airportName: chosen.name, icao: chosen.icao, touchdown: game.P.touchdown, taxi: game.taxiResult, taxiDone: game.taxiDone, sights: game.sights.list.length ? { found: game.sights.found, total: game.sights.list.length, seconds: game.sights.doneS } : null }, landingPhoto, () => { diploma.hide(); game.restart(); });
       diplomaShown = true;
     }
     // Parkeringsbremsen er sluppet igjen (Enter): diplomet legges bort, og kommer tilbake når flyet parkeres på nytt
@@ -712,7 +713,7 @@ const MAX_TRANSIT_LABELS = 8;
     const inPicture = game.replay || game.P.state !== "fly" ? [] : sightsInPhoto(game.sights.list, [ex, ey, ez], terrain.cell, (wx, wy, wz) => renderer.project(wx, wy, wz),
       (s) => inSight(terrain, ex / terrain.cell, ez / terrain.cell, ey, { name: s.name, x: s.x, y: s.y, z: s.z, size: 8, type: "landemerke", group: "bebyggelse" }));
     game.photographed(inPicture);
-    const info = snapshotInfo(terrain, chosen, game.replay ? game.replay.plane : game.P, game.time, inPicture.map((s) => s.name));
+    const info = snapshotInfo(terrain, chosen, game.replay ? game.replay.plane : game.P, game.time, inPicture.map((s) => s.name), game.craft);
     const shot = composeSnapshot(clean ? [glCanvas] : [glCanvas, overlay], glCanvas.width, glCanvas.height, info);
     photoTaken?.(shot);
     photoTaken = null;
