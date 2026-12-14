@@ -26,6 +26,7 @@ API = "https://api.elevenlabs.io/v1"
 TTS_MODEL = "eleven_multilingual_v2"
 VOICE_CALLOUT = ("onwK4e9ZLuTAKqWW03F9", "Daniel")  # flyets automatiske utrop
 VOICE_TOWER = ("cjVigY5qzO86Huf0OWal", "Eric")  # flygeleder
+VOICE_SANTA = ("pqHfZKP75CvOlQylNhV4", "Bill")  # nissen i sleden (eldre stemme; valgt fra kontoens stemmeliste 2026-12-14)
 
 # navn -> (beskrivelse, sekunder, sløyfe)
 EFFECTS: dict[str, tuple[str, float, bool]] = {
@@ -60,6 +61,10 @@ SPEECH: dict[str, tuple[tuple[str, str], str]] = {
         (1000, "One thousand"), (500, "Five hundred"), (400, "Four hundred"), (300, "Three hundred"), (200, "Two hundred"),
         (100, "One hundred"), (50, "Fifty"), (40, "Forty"), (30, "Thirty"), (20, "Twenty"), (10, "Ten"),
     ]},
+    # Nissen når han kaster pakker fra sleden (mellomrom): tre utgaver som går på omgang
+    "santa_merry_1": (VOICE_SANTA, "Merry Christmas!"),
+    "santa_merry_2": (VOICE_SANTA, "Ho, ho, ho! Merry Christmas!"),
+    "santa_merry_3": (VOICE_SANTA, "Merry Christmas to all!"),
     "retard": (VOICE_CALLOUT, "Retard. Retard."),
     "too_low_gear": (VOICE_CALLOUT, "Too low, gear."),
     "stall": (VOICE_CALLOUT, "Stall! Stall!"),

@@ -46,7 +46,7 @@ beforeAll(() => {
 describe("lydmotoren", () => {
   it("leser alle lydene og starter de fire sløyfene", async () => {
     const { audio } = await setup();
-    expect(audio.status).toMatchObject({ state: "running", loaded: 85, loops: 4 });
+    expect(audio.status).toMatchObject({ state: "running", loaded: 88, loops: 4 });
   });
 
   it("har bjeller i stedet for motor på nissens slede, og nissen ler ved bytte og etter landing", async () => {
@@ -63,6 +63,16 @@ describe("lydmotoren", () => {
     const before = played().length;
     game.craft = "sleigh";
     frame(1500);
+    // pakker: nissen roper for den første, ikke for den som kommer rett etter, og igjen etter en pause
+    game.gifts = 1; frame(1500);
+    game.gifts = 2; frame(1500);
+    for (let i = 0; i < 100; i++) frame(1500);
+    game.gifts = 3; frame(1500);
+    expect(played().slice(before)).toEqual(["hohoho", "santa_merry_1", "santa_merry_2"]);
+    played().length = before;
+    for (let i = 0; i < 100; i++) frame(1500);
+    game.craft = "plane"; frame(1500);
+    game.craft = "sleigh"; frame(1500);
     P.gearDown = false; // meiene opp: ingen hydraulikk
     frame(1500);
     P.state = "landed";

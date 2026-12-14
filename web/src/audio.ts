@@ -12,8 +12,12 @@ import type { Airport, Terrain } from "./terrain";
 import { towerView } from "./tower";
 
 const FT = 3.28084;
+/** Det nissen roper når han kaster pakker: går på omgang. */
+const SANTA_MERRY = ["santa_merry_1", "santa_merry_2", "santa_merry_3"];
+/** Pausen etter et rop før nissen roper igjen (s), så han ikke roper for hver pakke når de kastes tett. */
+const SANTA_PAUSE_S = 3;
 const LOOPS = ["engine", "wind", "tower_room", "sleigh_bells"] as const;
-const ONE_SHOTS = ["gear", "flaps", "speedbrake", "touchdown", "crash", "splash", "warning", "radio", "hohoho", "sleigh_land", "retard", "too_low_gear", "stall", "go_around", "terrain_ahead", "pull_up", "traffic"];
+const ONE_SHOTS = ["gear", "flaps", "speedbrake", "touchdown", "crash", "splash", "warning", "radio", "hohoho", "sleigh_land", ...SANTA_MERRY, "retard", "too_low_gear", "stall", "go_around", "terrain_ahead", "pull_up", "traffic"];
 /** Ordene tårnet leser vinden med. Tallene er ett klipp per siffer. */
 const ATC_WORDS = ["atc_wind", "atc_degrees", "atc_knots", "atc_gusting", ...Array.from({ length: 10 }, (_, i) => `atc_${i}`)];
 
@@ -72,9 +76,10 @@ export class GameAudio {
   private loops = new Map<string, Loop>();
   private ready = false;
   /** Når hver talekanal er ledig igjen (AudioContext-tid), så utrop ikke snakker i munnen på hverandre. */
-  private busy = { callout: 0, tower: 0 };
+  private busy = { callout: 0, tower: 0, santa: 0 };
+  private merry = 0;
   private repeatAt = { stall: 0, gear: 0, warning: 0, terrain: 0 };
-  private prev = { ra: Infinity, state: "", gearDown: true, flapCfg: -1, speedBrake: false, approach: -1, taxiCall: 0, craft: "" };
+  private prev = { ra: Infinity, state: "", gearDown: true, flapCfg: -1, speedBrake: false, approach: -1, taxiCall: 0, craft: "", gifts: -1 };
   private pending: { at: number; run: () => void }[] = [];
   private warnedGear = -1;
   /** Flyene det er gitt trafikkvarsel for nå: «traffic, traffic» sies én gang per fly, når varselet kommer. */
@@ -260,6 +265,11 @@ export class GameAudio {
         this.sayAll(parts, 0.9, !tower);
       }
     }
+    // en pakke er kastet: «Merry Christmas!», men ikke oftere enn at han får puste imellom
+    if (sleigh && prev.gifts >= 0 && game.gifts > prev.gifts && now >= this.busy.santa) {
+      const d = this.play(SANTA_MERRY[this.merry++ % SANTA_MERRY.length], 0.8 * Math.max(near, 0.15));
+      if (d) this.busy.santa = now + d + SANTA_PAUSE_S;
+    }
     // byttet til sleden: nissen ler. Ikke ved oppstart med ?craft=sleigh (da er forrige tom).
     if (sleigh && prev.craft === "plane") this.play("hohoho", 0.6 * near);
     if (P.state !== prev.state) {
@@ -297,6 +307,6 @@ export class GameAudio {
         this.say("tower", "go_around", 0.9, { radio: !tower, force: true });
       }
     }
-    Object.assign(prev, { ra, state: P.state, gearDown: P.gearDown, flapCfg: P.flapCfg, speedBrake: P.speedBrake, craft: game.craft });
+    Object.assign(prev, { ra, state: P.state, gearDown: P.gearDown, flapCfg: P.flapCfg, speedBrake: P.speedBrake, craft: game.craft, gifts: game.gifts });
   }
 }

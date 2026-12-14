@@ -151,6 +151,24 @@
       "voice": "Daniel",
       "text": "Ten"
     },
+    "santa_merry_1": {
+      "file": "santa_merry_1.mp3",
+      "kind": "speech",
+      "voice": "Bill",
+      "text": "Merry Christmas!"
+    },
+    "santa_merry_2": {
+      "file": "santa_merry_2.mp3",
+      "kind": "speech",
+      "voice": "Bill",
+      "text": "Ho, ho, ho! Merry Christmas!"
+    },
+    "santa_merry_3": {
+      "file": "santa_merry_3.mp3",
+      "kind": "speech",
+      "voice": "Bill",
+      "text": "Merry Christmas to all!"
+    },
     "retard": {
       "file": "retard.mp3",
       "kind": "speech",
