@@ -159,8 +159,9 @@ Mehamn ligger 12,8° øst for sentralmeridianen i UTM 33, langt utenfor sonens v
 leverer likevel alt i UTM 33, og projeksjonen virker fint så langt ut: målestokkfaktoren er 1,0022 og
 konvergensen +12,23° (i utsnittets sentrum, 3 km øst for flyplassen), den eneste positive.
 
-**Banekursen i OurAirports er feil for Mehamn.** Feltet for sann kurs sier 170°, som er banens magnetiske
-kurs (bane «17»). Sann kurs, regnet fra baneendene, er 182,4°; misvisningen der er rundt 12°. For de andre
+**Banekursen i OurAirports var feil for Mehamn.** Feltet for sann kurs sa 170°, som er banens magnetiske
+kurs (bane «17»). Sann kurs, regnet fra baneendene, er 182,4°; misvisningen der er rundt 12°. Kilden rettet
+tallet til 183° en gang mellom 25. november og 14. desember 2026 (koordinatene er de samme). For de andre
 flyplassene stemmer feltet innen 0,4°. Pipeline regner derfor alltid sann kurs fra endepunktene, og beholder
 kildens tall som `headingPublishedDeg`. At endepunktene er riktige er kontrollert: tre punkter langs linja
 mellom dem ligger på det Kartverket kaller rullebane.

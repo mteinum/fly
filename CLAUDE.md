@@ -164,8 +164,8 @@ cd pipeline && uv run python tests/ais_reference.py   # lag fasiten for skipstje
    for sentralmeridianen og har positivt fortegn). Den står i hvert utsnitts metadata.json; bruk aldri én verdi for flere utsnitt.
    Retninger fra kilder (rullebane, vind, sol) er sanne og må korrigeres;
    rullebaneretning regnes ALLTID fra baneendene, både rutenettkurs (headingGridDeg) og sann kurs
-   (headingTrueDeg, geodetisk asimut). Kildens kurs er feil for Mehamn (magnetisk i feltet for sann) og
-   ligger bare med som headingPublishedDeg.
+   (headingTrueDeg, geodetisk asimut). Kildens kurs er avrundet til hele grader, og var feil for Mehamn
+   fram til desember 2026 (magnetisk i feltet for sann); den ligger bare med som headingPublishedDeg.
    I rendereren er verden høyrehendt i meter: X = øst, Y = opp, Z = sør
    (nord er -Z). Framover er `(sin hdg, 0, -cos hdg)`, og flyets rotasjon er
    Euler YXZ = `(pitch, -hdg, -roll)`.

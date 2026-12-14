@@ -75,9 +75,9 @@ def load_airport(icao: str, raw_dir: Path, grid: GridSpec | None = None) -> dict
         le, he = ends
         le["headingGridDeg"] = round(grid_bearing_deg(le["east"], le["north"], he["east"], he["north"]), 2)
         he["headingGridDeg"] = round((le["headingGridDeg"] + 180) % 360, 2)
-        # Sann kurs regnes også fra endepunktene (geodetisk asimut), ikke fra kildens «heading_degT». For Mehamn
-        # står banens magnetiske kurs (170°) i det feltet; sann kurs er 182,4°. Kildens tall beholdes som
-        # headingPublishedDeg, så avviket kan ses.
+        # Sann kurs regnes også fra endepunktene (geodetisk asimut), ikke fra kildens «heading_degT»: feltet er i hele
+        # grader, og for Mehamn sto banens magnetiske kurs (170°) der fram til desember 2026 (sann kurs er 182,4°;
+        # kilden har nå 183°). Kildens tall beholdes som headingPublishedDeg, så avviket kan ses.
         fwd, back, _ = Geod(ellps="GRS80").inv(le["lon"], le["lat"], he["lon"], he["lat"])
         le["headingTrueDeg"], he["headingTrueDeg"] = round(fwd % 360, 2), round(back % 360, 2)
         runways.append(

@@ -78,10 +78,11 @@ def test_runways_are_painted_between_the_thresholds(any_tiles):
         for end in (le, he):
             diff = (end["headingGridDeg"] + meta["gridConvergenceDeg"] - end["headingTrueDeg"] + 180) % 360 - 180
             assert abs(diff) < 0.6, (end["ident"], diff)
-            # Kildens sanne kurs (OurAirports) mot den vi regner fra baneendene. De er enige overalt unntatt på
-            # Mehamn, der kilden har banens MAGNETISKE kurs (170°) i feltet for sann kurs: misvisningen der er 12°.
+            # Kildens sanne kurs (OurAirports) mot den vi regner fra baneendene. Kilden oppgir hele grader, så de kan
+            # skille opptil en halv grad pluss det endepunktene er unøyaktige (Mehamn: 183° mot 182,39°).
+            # Fram til desember 2026 hadde kilden Mehamns MAGNETISKE kurs (170°) i feltet, 12° feil; det er rettet der.
             off = abs((end["headingPublishedDeg"] - end["headingTrueDeg"] + 180) % 360 - 180)
-            assert (12 < off < 13) if meta["airports"][0]["icao"] == "ENMH" else off < 0.6, (end["ident"], off)
+            assert off < 1.0, (end["ident"], off)
         # DTM under banen stemmer med publisert banehøyde (OurAirports) innenfor 5 m
         for end, t in ((le, 0.05), (he, 0.95)):
             assert abs(sample_bilinear(hgt, *at(t)) - end["elevationM"]) < 5, end["ident"]

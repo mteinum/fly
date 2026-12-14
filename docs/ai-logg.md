@@ -592,6 +592,18 @@ Det er Voxel Space som trenger et unntak.
 - Underveis kjørte jeg et kontrollskript med feil cache-mappe, så 18 fliser ble lastet ned til data/raw/ og
   måtte slettes. Ingen data i git ble berørt.
 
+**59. Testen ventet at kilden fortsatt var feil**
+- Publiseringen 14. desember 2026 stoppet i pipeline-testene: Mehamns publiserte banekurs avvek 0,61° fra den
+  vi regner fra baneendene, og testen krevde et avvik mellom 12 og 13°.
+- Årsaken var ikke koden. OurAirports hadde rettet feilen fra punkt 48: feltet for sann kurs sier nå 183° og 3°,
+  ikke 170° og 350°. Koordinatene er de samme. GitHub Actions henter kilden fersk; den lokale kopien i
+  data/raw/ var fra 17. november og hadde fortsatt det gamle tallet, så testen gikk gjennom lokalt.
+- Testen hadde låst fast en feil hos kilden som om den var en egenskap ved Mehamn. Da feilen ble rettet der,
+  feilet vi.
+- Rettet: unntaket for Mehamn er borte. Alle flyplasser skal stemme innen 1,0° (kilden oppgir hele grader;
+  grensen var 0,6°, som Mehamns 0,61° akkurat sprengte). Spillet var ikke berørt: det bruker kursen fra
+  baneendene, og kildens tall ligger bare med som headingPublishedDeg.
+
 ### Åpne spørsmål / ikke kontrollert
 
 - OurAirports er ikke sjekket mot gjeldende AIP Norge, bare mot DTM og
