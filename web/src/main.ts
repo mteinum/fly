@@ -86,11 +86,14 @@ async function main(): Promise<void> {
     } catch { /* ingen vind denne gangen */ }
   }
   const game = createGame(terrain, overlay, weather);
+  /** Kameraet skjermteksten og pekeren retter seg etter. Nissens utsikt fra sleden har ikke instrumentpanel,
+   *  så der gjelder det samme som for kameraet utenfra. */
+  const hudCam = (): typeof game.cam => (game.cam === "cockpit" && game.craft === "sleigh" ? "external" : game.cam);
   // Mus og berøring på instrumentpanelet i cockpit: spakene og knappene som kan betjenes (se panelHit i panel.ts).
   // Gasshåndtakene kan dras; resten er ett trykk.
   const logicalY = (e: PointerEvent): number => { const r = overlay.getBoundingClientRect(); return TOP + ((e.clientY - r.top) / r.width) * W; };
   const controlAt = (e: PointerEvent) => {
-    if ((game.cam !== "cockpit" && game.cam !== "tower") || game.replay) return null;
+    if ((hudCam() !== "cockpit" && game.cam !== "tower") || game.replay) return null;
     const r = overlay.getBoundingClientRect();
     const lx = ((e.clientX - r.left) / r.width) * W - OX, ly = logicalY(e);
     if (game.cam === "tower") return towerHit(lx, ly);
@@ -98,9 +101,9 @@ async function main(): Promise<void> {
   };
   // Et trykk i oversiktskartet (utvendig kamera og cockpit) setter kursen dit
   const mapPointAt = (e: PointerEvent): [number, number] | null => {
-    if (game.replay || photoFrame || (game.cam !== "external" && !(game.cam === "cockpit" && game.look === "forward"))) return null;
+    if (game.replay || photoFrame || (hudCam() !== "external" && !(hudCam() === "cockpit" && game.look === "forward"))) return null;
     const r = overlay.getBoundingClientRect();
-    return cornerMapPoint(((e.clientX - r.left) / r.width) * W, logicalY(e), terrain, game, game.cam === "cockpit" ? 16 : 4);
+    return cornerMapPoint(((e.clientX - r.left) / r.width) * W, logicalY(e), terrain, game, hudCam() === "cockpit" ? 16 : 4);
   };
   // Styring med mus eller finger: trykk og hold i bildet (utvendig kamera, eller frontruta i cockpit) og dra.
   // Høyre/venstre krenger, fram (opp på skjermen) senker nesa og bak hever den, som en stikke. Slipp, og den går til midten.
@@ -108,7 +111,7 @@ async function main(): Promise<void> {
   let stick: { id: number; x0: number; y0: number; x: number; y: number } | null = null;
   const logicalX = (e: PointerEvent): number => { const r = overlay.getBoundingClientRect(); return ((e.clientX - r.left) / r.width) * W; };
   const stickAllowed = (e: PointerEvent): boolean =>
-    !game.replay && !diploma.open && game.P.state !== "crash" && (game.cam === "external" || (game.cam === "cockpit" && game.look === "forward" && logicalY(e) < PANEL_TOP));
+    !game.replay && !diploma.open && game.P.state !== "crash" && (hudCam() === "external" || (hudCam() === "cockpit" && game.look === "forward" && logicalY(e) < PANEL_TOP));
   let draggingThrust = false;
   overlay.addEventListener("pointerdown", (e) => {
     const at = mapPointAt(e);
@@ -587,6 +590,7 @@ const MAX_TRANSIT_LABELS = 8;
 
   const draw3d = (): void => {
     renderer.craft = game.craft;
+    renderer.gifts = game.gifts;
     if (game.replay) renderer.render(game.replay.plane, "replay", game.env, game.replay.spectator);
     else { renderer.towerZoom = game.towerZoom; renderer.render(game.P, game.cam, game.env); }
   };
@@ -674,11 +678,11 @@ const MAX_TRANSIT_LABELS = 8;
     if (game.cam === "tower") {
       drawTower(g, terrain, map, game, towerView(terrain, game.P, game.towerZoom));
       message(TOP + 20);
-    } else if (game.cam === "cockpit" && game.look !== "forward") {
+    } else if (hudCam() === "cockpit" && game.look !== "forward") {
       // blikket er løftet eller senket: panelet fyller vinduet, og piloten ser ikke ut
       if (game.look === "up") drawOverhead(g, game); else drawPedestal(g, game, terrain);
       message(TOP + 20);
-    } else if (game.cam === "cockpit") {
+    } else if (hudCam() === "cockpit") {
       drawPanel(g, terrain, game);
       // Et ekte fly har ikke dette kartet, men uten det er det vanskelig å finne flyplassen
       if (!photoFrame) { drawCornerMap(g, terrain, map, game, 16); drawSightsCount(g, game, 16); }

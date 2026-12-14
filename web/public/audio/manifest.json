@@ -61,6 +61,24 @@
       "loop": false,
       "prompt": "Aircraft cockpit master warning: urgent repetitive electronic chime, three beeps"
     },
+    "sleigh_bells": {
+      "file": "sleigh_bells.mp3",
+      "kind": "effect",
+      "loop": true,
+      "prompt": "Steady continuous jingling of many small sleigh bells on a reindeer harness at a brisk even trot, bright and rhythmic, constant tempo, no voices, no music, no melody"
+    },
+    "hohoho": {
+      "file": "hohoho.mp3",
+      "kind": "effect",
+      "loop": false,
+      "prompt": "A jolly old man with a deep warm voice laughing: ho ho ho, hearty and cheerful, no music"
+    },
+    "sleigh_land": {
+      "file": "sleigh_land.mp3",
+      "kind": "effect",
+      "loop": false,
+      "prompt": "A heavy wooden sleigh landing on hard ground: metal runners scraping, many hooves clattering, sleigh bells jangling, then slowing"
+    },
     "radio": {
       "file": "radio.mp3",
       "kind": "effect",

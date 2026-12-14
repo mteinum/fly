@@ -49,7 +49,7 @@
 </div>
 <div class="touch" id="touch">
   <button data-k="ArrowLeft">◀</button><button data-k="ArrowUp">▲ down</button><button data-k="ArrowDown">▼ up</button><button data-k="ArrowRight">▶</button>
-  <button data-k="KeyW">Thrust +</button><button data-k="KeyS">Thrust −</button><button id="tAuto">Autopilot</button><button id="tGear">Gear</button><button id="tBrake">Speed brake</button><button id="tFlapOut">Flaps +</button><button id="tFlapIn">Flaps −</button><button id="tPark">Park</button><button id="tCam">Camera</button><button id="tSleigh">Sleigh</button><button id="tPhoto" aria-label="Take a photo"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M9 4 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4H9Zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg></button><button id="tTime">Time +2 h</button><button id="tDate">Date</button>
+  <button data-k="KeyW">Thrust +</button><button data-k="KeyS">Thrust −</button><button id="tAuto">Autopilot</button><button id="tGear">Gear</button><button id="tBrake">Speed brake</button><button id="tFlapOut">Flaps +</button><button id="tFlapIn">Flaps −</button><button id="tPark">Park</button><button id="tCam">Camera</button><button id="tSleigh">Sleigh</button><button id="tGift" hidden>Present</button><button id="tPhoto" aria-label="Take a photo"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M9 4 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4H9Zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg></button><button id="tTime">Time +2 h</button><button id="tDate">Date</button>
 </div>
 <button id="photoBtn" title="Take a photo (K)" aria-label="Take a photo"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M9 4 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4H9Zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg></button>
 <div id="photoMenu" role="dialog" aria-label="Your photo" hidden>
@@ -105,7 +105,7 @@
         <dt><kbd>Y</kbd></dt><dd>pick a date: midsummer in November, or the polar night in June</dd>
         <dt><kbd>N</kbd></dt><dd>place names on / off</dd>
         <dt><kbd>L</kbd></dt><dd>fun figures on / off</dd>
-        <dt><kbd>I</kbd></dt><dd>swap the A320 for Santa's sleigh and nine reindeer, and back. It flies the same; the gear lever lowers the runners</dd>
+        <dt><kbd>I</kbd></dt><dd>swap the A320 for Santa's sleigh and nine reindeer, and back. It flies the same; <kbd>C</kbd> switches between the camera behind and Santa's own view; the gear lever lowers the runners, and <kbd>Space</kbd> in the air throws a present overboard</dd>
         <dt><kbd>M</kbd></dt><dd>sound on / off</dd>
       </dl>
       <div class="muted" id="legend" hidden>Buildings by type: </div>
@@ -183,7 +183,7 @@
       <p>Placed by pattern or drawn for the game, not taken from data.</p>
       <ul>
         <li>The fun figures: the chimpanzee over the zoo in Kristiansand, the crown over the Royal Palace, the ski jumper, ships, whales, the northern lights and the rest. The places are real; the figures are invented and many times larger than life. <kbd>L</kbd> turns them off.</li>
-        <li>Santa's sleigh (<kbd>I</kbd>): the sleigh, the reindeer and the glitter behind them are invented. It flies exactly like the aircraft.</li>
+        <li>Santa's sleigh (<kbd>I</kbd>): the sleigh, the reindeer, the glitter behind them and the presents Santa throws are invented, and the team bends into turns far more than it would. It flies exactly like the aircraft. The sleigh bells and Santa's laugh are generated audio, like the other sounds.</li>
         <li>The flight model. It is simple, with speeds in the range of an A320. The game lets you land it at Mehamn, whose 880 m runway no A320 could use, and at Kjeller, a small airfield for light aircraft.</li>
         <li>The sightseeing tours: the sights are real places, but the starting point is worked out for the view (3.5 km from the sights, coming in over the lowest ground), and how close you must fly to collect or photograph one is chosen for the game.</li>
         <li>At Kjeller: the parking stands and the tower position, and the Oslo city tour, which is a starting point chosen for the view and not a real route. There is no weather report for Kjeller, so the wind is calm there.</li>

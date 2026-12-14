@@ -92,8 +92,11 @@ export interface Game {
   towerZoom: number;
   /** Morofigurene (figures.ts) vises. L slår dem av og på. */
   figures: boolean;
-  /** Flyet eller nissens slede (I bytter, ?craft=sleigh starter med sleden). Sleden har ikke cockpit. */
+  /** Flyet eller nissens slede (I bytter, ?craft=sleigh starter med sleden). I sleden er kameraet «cockpit» nissens
+   *  egen utsikt over reinsdyra, uten instrumentpanel: skjermteksten er den samme som utenfra. */
   craft: Craft;
+  /** Pakker nissen har kastet fra sleden (mellomrom, i lufta). Rendereren slipper én pakke for hver ny. */
+  gifts: number;
   /** Fartsvektoren («fuglen») på PFD: viser hvor flyet er på vei over bakken. P slår den av og på. */
   flightPathVector: boolean;
   /** Vinden: hvor den kommer fra (sann retning i grader) og middelvinden i knop, og det samme som fart i rutenettet.
@@ -329,6 +332,7 @@ export function createGame(terrain: Terrain, focus: HTMLElement, weather: Weathe
     flightPathVector: false,
     figures: params.get("fun") !== "0", // ?fun=0: start uten morofigurene
     craft: params.get("craft") === "sleigh" ? "sleigh" : "plane",
+    gifts: 0,
     towerZoom: TOWER_ZOOMS.includes(Number(params.get("zoom"))) ? Number(params.get("zoom")) : 1, // ?zoom=4: start med kikkerten
     taxiPlan: null,
     taxiResult: null,
@@ -431,20 +435,30 @@ export function createGame(terrain: Terrain, focus: HTMLElement, weather: Weathe
       } else if (again) reset();
     },
   };
-  // Sleden har ingen cockpit: instrumentpanelet hører flyet til
+  // I sleden bytter C mellom kameraet bak og nissens egen utsikt («cockpit» uten instrumentpanel); tårnet er ikke med
   const toggleCam = () => {
-    const cams = game.craft === "sleigh" ? CAMERAS.filter((c) => c !== "cockpit") : CAMERAS;
+    const cams = game.craft === "sleigh" ? CAMERAS.filter((c) => c !== "tower") : CAMERAS;
     game.cam = cams[(cams.indexOf(game.cam) + 1) % cams.length];
     game.look = "forward";
   };
+  const giftButton = document.getElementById("tGift")!;
+  /** Mellomrom i sleden, i lufta: nissen kaster en pakke. På bakken er mellomrom bremsene, som i flyet. */
+  const throwGift = () => {
+    if (game.craft !== "sleigh" || P.state !== "fly" || game.replay) return;
+    game.gifts++;
+    say(game.gifts === 1 ? "Present away!" : `Present away! (${game.gifts})`, 1.2);
+  };
+  giftButton.onclick = throwGift;
+  giftButton.hidden = game.craft !== "sleigh";
   const toggleCraft = () => {
     game.craft = game.craft === "sleigh" ? "plane" : "sleigh";
-    if (game.craft === "sleigh" && game.cam === "cockpit") { game.cam = "external"; game.look = "forward"; }
+    giftButton.hidden = game.craft !== "sleigh";
+    game.look = "forward"; // sleden har verken overheadpanel eller midtkonsoll
     say(game.craft === "sleigh" ? "Santa's sleigh" : "Airbus A320", 2);
   };
-  if (game.craft === "sleigh" && game.cam === "cockpit") game.cam = "external";
+  if (game.craft === "sleigh") game.look = "forward";
   /** Se opp eller ned i cockpit. Samme tast en gang til ser fram igjen. */
-  const lookTo = (dir: "up" | "down") => { if (game.cam === "cockpit") game.look = game.look === dir ? "forward" : dir; };
+  const lookTo = (dir: "up" | "down") => { if (game.cam === "cockpit" && game.craft === "plane") game.look = game.look === dir ? "forward" : dir; };
 
   addEventListener("keydown", (e) => {
     if (isTyping(e)) return; // navnefeltet på diplomet
@@ -454,6 +468,7 @@ export function createGame(terrain: Terrain, focus: HTMLElement, weather: Weathe
     if (e.repeat) return;
     if (e.code === "KeyC") toggleCam();
     if (e.code === "KeyI") toggleCraft();
+    if (e.code === "Space") throwGift();
     if (e.code === "KeyR") reset();
     if (e.code === "KeyT") {
       // neste bane; etter den siste kommer turene, og så første bane igjen

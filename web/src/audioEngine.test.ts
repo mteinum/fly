@@ -28,7 +28,7 @@ async function setup(cam: Game["cam"] = "cockpit") {
   const audio = new GameAudio("/audio", airport);
   await audio.startNow();
   const P = Object.assign(newPlane(), rwy, { spd: 70, thr: 0.3 });
-  const game = { P, cam, airport, approach: { count: 1, ident: "03", autopilot: false, platformFt: 1500, elapsedS: 0 }, autopilot: false, flightDirector: true, fd: null, nd: { rangeNm: 10, terrain: true }, flightPathVector: false, figures: true, craft: "plane", towerZoom: 1, taxiPlan: null, taxiResult: null, parkedS: 0, parkedShort: false, taxiDone: null, taxiCall: { count: 0, turnAround: false }, look: "forward", sys: { seatBelts: true, gpwsTerr: true, tcasStandby: false, sdPage: "auto" }, wind: { fromTrueDeg: 0, kt: 0, gustKt: null, vector: { east: 0, north: 0 }, source: "none", metar: null }, apTarget: null, directTo: null, flyTo() {}, flyToShip() {}, shipReached: null, pointerStick: null, stick() {}, sights: { list: [], found: 0, doneS: null, photos: 0 }, photographed() {}, msg: { text: "", t: 0 }, time: 0, env: { sunAzimuth: 0, sunElevation: 0, sky: skyState(30) }, step() {}, restart() {}, control() {}, replay: null, flightLog: null, ships: [], traffic: [] } as Game;
+  const game = { P, cam, airport, approach: { count: 1, ident: "03", autopilot: false, platformFt: 1500, elapsedS: 0 }, autopilot: false, flightDirector: true, fd: null, nd: { rangeNm: 10, terrain: true }, flightPathVector: false, figures: true, craft: "plane", gifts: 0, towerZoom: 1, taxiPlan: null, taxiResult: null, parkedS: 0, parkedShort: false, taxiDone: null, taxiCall: { count: 0, turnAround: false }, look: "forward", sys: { seatBelts: true, gpwsTerr: true, tcasStandby: false, sdPage: "auto" }, wind: { fromTrueDeg: 0, kt: 0, gustKt: null, vector: { east: 0, north: 0 }, source: "none", metar: null }, apTarget: null, directTo: null, flyTo() {}, flyToShip() {}, shipReached: null, pointerStick: null, stick() {}, sights: { list: [], found: 0, doneS: null, photos: 0 }, photographed() {}, msg: { text: "", t: 0 }, time: 0, env: { sunAzimuth: 0, sunElevation: 0, sky: skyState(30) }, step() {}, restart() {}, control() {}, replay: null, flightLog: null, ships: [], traffic: [] } as Game;
   const ground = Math.max(0, t.heightAt(P.x, P.y));
   /** Sett radiohøyden (fot) og kjør én ramme. */
   const frame = (raFt: number, dt = 0.05) => { P.alt = ground + raFt / FT; clock += dt; audio.update(game, t); };
@@ -44,9 +44,32 @@ beforeAll(() => {
 });
 
 describe("lydmotoren", () => {
-  it("leser alle lydene og starter de tre sløyfene", async () => {
+  it("leser alle lydene og starter de fire sløyfene", async () => {
     const { audio } = await setup();
-    expect(audio.status).toMatchObject({ state: "running", loaded: 82, loops: 3 });
+    expect(audio.status).toMatchObject({ state: "running", loaded: 85, loops: 4 });
+  });
+
+  it("har bjeller i stedet for motor på nissens slede, og nissen ler ved bytte og etter landing", async () => {
+    const { driveMix } = await import("./audio");
+    expect(driveMix(false, true, 0.5, 70, false, 1)).toMatchObject({ bells: 0 });
+    expect(driveMix(false, true, 0.5, 70, false, 1).engine).toBeGreaterThan(0.5);
+    expect(driveMix(true, true, 0.5, 70, false, 1)).toMatchObject({ engine: 0 }); // ingen jetmotor på sleden
+    expect(driveMix(true, true, 0.5, 70, false, 1).bells).toBeGreaterThan(0.3);
+    expect(driveMix(true, true, 0.5, 0, false, 1).bells).toBe(0); // står stille: bjellene tier
+    expect(driveMix(true, false, 0.5, 70, false, 1)).toEqual({ engine: 0, bells: 0 }); // etter en krasj
+
+    const { frame, played, game, P } = await setup("external");
+    for (let i = 0; i < 60; i++) frame(1500); // landingsklareringen først
+    const before = played().length;
+    game.craft = "sleigh";
+    frame(1500);
+    P.gearDown = false; // meiene opp: ingen hydraulikk
+    frame(1500);
+    P.state = "landed";
+    for (let i = 0; i < 40; i++) frame(0);
+    expect(played().slice(before, before + 3)).toEqual(["hohoho", "sleigh_land", "hohoho"]);
+    expect(played()).not.toContain("touchdown");
+    expect(played()).not.toContain("gear");
   });
 
   it("gir landingsklarering 2,5 s etter at innflygingen starter, over radio i cockpit", async () => {

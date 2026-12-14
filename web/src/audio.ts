@@ -12,8 +12,8 @@ import type { Airport, Terrain } from "./terrain";
 import { towerView } from "./tower";
 
 const FT = 3.28084;
-const LOOPS = ["engine", "wind", "tower_room"] as const;
-const ONE_SHOTS = ["gear", "flaps", "speedbrake", "touchdown", "crash", "splash", "warning", "radio", "retard", "too_low_gear", "stall", "go_around", "terrain_ahead", "pull_up", "traffic"];
+const LOOPS = ["engine", "wind", "tower_room", "sleigh_bells"] as const;
+const ONE_SHOTS = ["gear", "flaps", "speedbrake", "touchdown", "crash", "splash", "warning", "radio", "hohoho", "sleigh_land", "retard", "too_low_gear", "stall", "go_around", "terrain_ahead", "pull_up", "traffic"];
 /** Ordene tårnet leser vinden med. Tallene er ett klipp per siffer. */
 const ATC_WORDS = ["atc_wind", "atc_degrees", "atc_knots", "atc_gusting", ...Array.from({ length: 10 }, (_, i) => `atc_${i}`)];
 
@@ -54,6 +54,14 @@ export function altitudeCallout(prevFt: number, ft: number): number | null {
 
 interface Loop { gain: GainNode; source: AudioBufferSourceNode; filter?: BiquadFilterNode }
 
+/** Styrken på lyden som driver farkosten: motoren på flyet, bjellene på nissens slede (aldri begge). `power` er
+ *  gassen (0-1), `inside` cockpit, `near` demper med avstanden fra tårnet. Bjellene tier når sleden står stille. */
+export function driveMix(sleigh: boolean, flying: boolean, power: number, spd: number, inside: boolean, near: number): { engine: number; bells: number } {
+  if (!flying) return { engine: 0, bells: 0 };
+  if (sleigh) return { engine: 0, bells: (0.3 + 0.3 * power) * Math.min(1, spd / 3) * near };
+  return { engine: (inside ? 0.22 + 0.3 * power : 0.4 + 0.5 * power) * near, bells: 0 };
+}
+
 export class GameAudio {
   muted = false;
   private ctx: AudioContext | null = null;
@@ -66,7 +74,7 @@ export class GameAudio {
   /** Når hver talekanal er ledig igjen (AudioContext-tid), så utrop ikke snakker i munnen på hverandre. */
   private busy = { callout: 0, tower: 0 };
   private repeatAt = { stall: 0, gear: 0, warning: 0, terrain: 0 };
-  private prev = { ra: Infinity, state: "", gearDown: true, flapCfg: -1, speedBrake: false, approach: -1, taxiCall: 0 };
+  private prev = { ra: Infinity, state: "", gearDown: true, flapCfg: -1, speedBrake: false, approach: -1, taxiCall: 0, craft: "" };
   private pending: { at: number; run: () => void }[] = [];
   private warnedGear = -1;
   /** Flyene det er gitt trafikkvarsel for nå: «traffic, traffic» sies én gang per fly, når varselet kommer. */
@@ -190,7 +198,8 @@ export class GameAudio {
   update(game: Game, t: Terrain): void {
     if (!this.ready || !this.ctx) return;
     const ctx = this.ctx, now = ctx.currentTime, P = game.P, cam: Camera = game.cam;
-    const inside = cam === "cockpit", tower = cam === "tower";
+    const sleigh = game.craft === "sleigh";
+    const inside = cam === "cockpit" && !sleigh, tower = cam === "tower"; // sleden er åpen: ingen cockpit, ingen utrop
     const dist = tower ? towerView(t, P).distanceM : 0;
     // i tårnet høres flyet svakere jo lenger unna det er
     const near = tower ? Math.min(1, 500 / Math.max(dist, 1)) : 1;
@@ -198,12 +207,16 @@ export class GameAudio {
 
     const flying = P.state === "fly" || P.state === "landed";
     const power = P.state === "landed" ? Math.max(0.05, P.thr) : P.thr; // tomgang under utrullingen, gass under taksing
+    const mix = driveMix(sleigh, flying, power, P.spd, inside, near);
     const engine = this.loops.get("engine");
     if (engine) {
       engine.source.playbackRate.setTargetAtTime(0.75 + power * 0.7, now, 0.3);
       engine.filter!.frequency.setTargetAtTime(inside ? 900 : tower ? 2200 : 5000, now, 0.1);
-      set("engine", flying ? (inside ? 0.22 + 0.3 * power : 0.4 + 0.5 * power) * near : 0);
+      set("engine", mix.engine);
     }
+    // sleden: bjellene i stedet for motoren, fortere jo fortere reinsdyra løper
+    this.loops.get("sleigh_bells")?.source.playbackRate.setTargetAtTime(0.85 + Math.min(1, P.spd / 80) * 0.3, now, 0.3);
+    set("sleigh_bells", mix.bells);
     const wind = this.loops.get("wind");
     if (wind) {
       wind.source.playbackRate.setTargetAtTime(0.8 + P.spd / 250, now, 0.3);
@@ -232,7 +245,7 @@ export class GameAudio {
         if (game.wind.kt >= 3 && parts.every((p) => this.buffers.has(p))) this.sayAll(parts, 0.9, game.cam !== "tower");
         else this.say("tower", `cleared_${this.airport.icao}_${ident}`, 0.9, { radio: game.cam !== "tower", force: true });
       });
-    } else if (P.state === "fly") {
+    } else if (P.state === "fly" && !sleigh) { // sleden har verken hydraulikk eller klaffmotorer
       if (P.gearDown !== prev.gearDown && !tower) this.play("gear", 0.5);
       if (P.flapCfg !== prev.flapCfg && prev.flapCfg >= 0 && !tower) this.play("flaps", 0.4);
       if (P.speedBrake !== prev.speedBrake && !tower) this.play("speedbrake", 0.2); // klippet er 7 dB sterkere enn klaffelyden
@@ -247,9 +260,12 @@ export class GameAudio {
         this.sayAll(parts, 0.9, !tower);
       }
     }
+    // byttet til sleden: nissen ler. Ikke ved oppstart med ?craft=sleigh (da er forrige tom).
+    if (sleigh && prev.craft === "plane") this.play("hohoho", 0.6 * near);
     if (P.state !== prev.state) {
       if (P.state === "landed") {
-        this.play("touchdown", 0.45 * near);
+        this.play(sleigh ? "sleigh_land" : "touchdown", 0.45 * near);
+        if (sleigh) this.later(1.6, () => { if (game.craft === "sleigh") this.play("hohoho", 0.6 * near); });
         this.later(3, () => { if (game.cam !== "tower") this.play("radio", 0.25); this.say("tower", `welcome_${this.airport.icao}`, 0.9, { radio: game.cam !== "tower", force: true }); });
       } else if (P.state === "crash") {
         this.play(t.isWater(P.x, P.y) ? "splash" : "crash", 0.8 * Math.max(near, 0.15));
@@ -281,6 +297,6 @@ export class GameAudio {
         this.say("tower", "go_around", 0.9, { radio: !tower, force: true });
       }
     }
-    Object.assign(prev, { ra, state: P.state, gearDown: P.gearDown, flapCfg: P.flapCfg, speedBrake: P.speedBrake });
+    Object.assign(prev, { ra, state: P.state, gearDown: P.gearDown, flapCfg: P.flapCfg, speedBrake: P.speedBrake, craft: game.craft });
   }
 }

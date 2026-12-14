@@ -15,7 +15,7 @@ import { airportSigns, buildSigns } from "./airportSigns";
 import { buildRunwayDecal } from "./runwayDecal";
 import { buildAirportGround, buildTaxiRoute, taxiLightPositions } from "./taxiDecal";
 import type { Craft, Plane } from "./plane";
-import { buildSleigh, SLEIGH_FRONT_M, SLEIGH_REAR_M } from "./sleighModel";
+import { buildSleigh, SANTA_EYE_M, SLEIGH_FRONT_M, SLEIGH_REAR_M } from "./sleighModel";
 import type { RGB } from "./sky";
 import { CHURCH_TOWER_HALF_WIDTH, LIGHTHOUSE_RADIUS } from "./physics";
 import { buildingMesh } from "./footprints";
@@ -94,6 +94,8 @@ export class GlRenderer {
   /** Kursen det utvendige kameraet bak sleden ser langs: henger litt etter i svingene. */
   private chaseHdg = 0;
   private chaseAt = 0;
+  /** Hvor fort kursen dreier (rad/s), målt mellom bildene: spannet bøyer seg etter den. */
+  private turn = { hdg: 0, at: 0, rate: 0 };
   /** Klaffer (bak) og slats (foran) på vingene: hver plate glir ut og vipper ned med klaffstillingen. */
   private highLift: { panel: THREE.Mesh; chord: number; slat: boolean }[] = [];
   /** Luftbremser: plater oppå vingene som vippes opp. */
@@ -218,7 +220,7 @@ export class GlRenderer {
     this.buildTower();
     this.figures = new Figures(t);
     this.scene.add(this.figures.group);
-    this.scene.add(this.runwayLights, this.taxiLights, this.lamps, this.plane, this.sleigh.obj, this.sleigh.trail, this.shadow, this.towerMesh);
+    this.scene.add(this.runwayLights, this.taxiLights, this.lamps, this.plane, this.sleigh.obj, this.sleigh.trail, this.sleigh.gifts, this.shadow, this.towerMesh);
 
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
@@ -445,6 +447,9 @@ export class GlRenderer {
   towerZoom = 1;
   /** Det som tegnes: flyet eller nissens slede (settes av main.ts fra spilltilstanden). */
   craft: Craft = "plane";
+  /** Hvor mange pakker nissen har kastet (settes av main.ts): hver ny slippes ut av sleden. */
+  gifts = 0;
+  private giftsSeen = 0;
   private taxiRoute: THREE.Object3D[] = [];
   /** Tegn ruta til standen (eller fjern den med null). Kalles når ruta er ny, ikke hvert bilde. */
   setTaxiRoute(plan: { route: [number, number][]; stand: { at: [number, number] } } | null): void {
@@ -999,6 +1004,7 @@ export class GlRenderer {
     const { cell } = this.t, x = P.x * cell, z = P.y * cell;
     const fx = Math.sin(P.hdg), fz = -Math.cos(P.hdg);
     const sleigh = this.craft === "sleigh", now = performance.now() / 1000;
+    const pov = sleigh && cam === "cockpit" && !zoom; // nissens egen utsikt fra sleden
     // Kurs om Y (med klokka sett ovenfra = negativ vinkel), nese opp om X, høyre vinge ned om Z
     this.plane.position.set(x, P.alt, z);
     this.plane.rotation.set(P.pitch, -P.hdg, -P.roll);
@@ -1062,6 +1068,14 @@ export class GlRenderer {
       this.camera.position.set(...view.eye);
       this.camera.rotation.order = "YXZ";
       this.camera.rotation.set(view.headPitch, -view.yaw, 0);
+    } else if (pov) {
+      // Nissens øyne: over setet, og med i krengningen (sleden krenger om meiene, så hodet flytter seg ut til siden).
+      // Blikket er senket litt, så spannet ligger i nedre halvdel av bildet og horisonten over geviret.
+      const h = SANTA_EYE_M.up, side = h * Math.sin(P.roll);
+      this.camera.clearViewOffset();
+      this.camera.position.set(x - fz * side - fx * SANTA_EYE_M.back, P.alt + h * Math.cos(P.roll), z + fx * side - fz * SANTA_EYE_M.back);
+      this.camera.rotation.order = "YXZ";
+      this.camera.rotation.set(P.pitch - 0.1, -P.hdg, -P.roll);
     } else if (cam === "external" && sleigh) {
       // Bak sleden: nærmere og lavere enn bak flyet (spannet er 19 m langt), og kursen henger etter i svingene,
       // så sleden svinger ut i bildet før kameraet følger. Et hopp (ny innflyging) følges med en gang.
@@ -1089,17 +1103,40 @@ export class GlRenderer {
     // Sleden står der flyet står, med samme stilling, og tegnes i stedet for det
     const shown = this.plane.visible;
     this.plane.visible = shown && !sleigh;
-    this.sleigh.obj.visible = shown && sleigh;
+    this.sleigh.obj.visible = sleigh && (shown || pov);
     this.sleigh.trail.visible = sleigh;
     this.sleigh.obj.position.copy(this.plane.position);
-    this.sleigh.obj.rotation.copy(this.plane.rotation);
-    if (sleigh) this.sleigh.update({ now, spd: P.spd, gear: P.gear, flying: P.state === "fly" });
+    this.sleigh.obj.rotation.set(P.pitch, -P.hdg, 0); // krengningen tar sleden og hvert reinsdyr selv
+    // Kursendringen siden forrige bilde. Et hopp (ny innflyging, reprise) eller en lang pause teller ikke.
+    const since = now - this.turn.at, dh = Math.atan2(Math.sin(P.hdg - this.turn.hdg), Math.cos(P.hdg - this.turn.hdg));
+    if (since > 0.005) this.turn = { hdg: P.hdg, at: now, rate: since < 0.3 && Math.abs(dh) < 0.3 ? dh / since : 0 };
+    this.sleigh.gifts.visible = sleigh;
+    // nye pakker: kastes med sledens fart (framover langs kursen, og opp eller ned med nesa)
+    for (; sleigh && this.giftsSeen < this.gifts; this.giftsSeen++) {
+      const level = P.spd * Math.cos(P.pitch);
+      this.sleigh.throwGift([fx * level, P.spd * Math.sin(P.pitch), fz * level]);
+    }
+    this.giftsSeen = this.gifts;
+    if (sleigh) this.sleigh.update({ now, spd: P.spd, gear: P.gear, flying: P.state === "fly", roll: P.roll, turn: this.turn.rate, pov, groundAt: (wx, wz) => Math.max(0, this.t.heightAt(wx / cell, wz / cell)) });
     this.landingLight.color.setHex(sleigh ? 0xffb8a0 : 0xfff2d8); // Rudolfs mule lyser rødere enn landingslyset
     this.applyEnvironment(env);
     this.figures.update(this.figureState.on, { now: performance.now() / 1000, plane: this.plane.position, night: env.sky.night, ...this.figureState }, this.camera.position);
     this.groundDetail.setTime(performance.now() / 1000);
     this.updateLod();
     this.renderer.render(this.scene, this.camera);
+    if (pov) {
+      // Kameraets nærgrense er 8 m (for dybdeoppløsningen i terrenget), og sleden og de nærmeste reinsdyra er
+      // nærmere enn det. Det som er innen 80 m tegnes derfor en gang til oppå, med nærgrense 25 cm og tom dybdebuffer.
+      const { near, far } = this.camera;
+      this.camera.near = 0.25; this.camera.far = 80;
+      this.camera.updateProjectionMatrix();
+      this.renderer.autoClear = false;
+      this.renderer.clearDepth();
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.autoClear = true;
+      this.camera.near = near; this.camera.far = far;
+      this.camera.updateProjectionMatrix();
+    }
     if (view && !zoom) this.renderScope(view.eye, x, P.alt + 3.6, z, view.scopeFov);
   }
 

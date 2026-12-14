@@ -39,6 +39,10 @@ EFFECTS: dict[str, tuple[str, float, bool]] = {
     "crash": ("Heavy aircraft crash impact: metal crunching and debris, short", 3, False),
     "splash": ("Very large object hitting water at speed: huge splash", 3, False),
     "warning": ("Aircraft cockpit master warning: urgent repetitive electronic chime, three beeps", 2, False),
+    # Nissens slede (I i spillet): bjellene går i stedet for motoren
+    "sleigh_bells": ("Steady continuous jingling of many small sleigh bells on a reindeer harness at a brisk even trot, bright and rhythmic, constant tempo, no voices, no music, no melody", 6, True),
+    "hohoho": ("A jolly old man with a deep warm voice laughing: ho ho ho, hearty and cheerful, no music", 3, False),
+    "sleigh_land": ("A heavy wooden sleigh landing on hard ground: metal runners scraping, many hooves clattering, sleigh bells jangling, then slowing", 3, False),
     "radio": ("Short burst of aviation radio static and a click as a transmission starts", 1, False),
 }
 

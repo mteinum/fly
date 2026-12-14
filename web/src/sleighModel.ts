@@ -8,6 +8,8 @@ import * as THREE from "three";
 
 /** Fra sledens bakkant til Rudolfs nese (m). Kameraet og skyggen retter seg etter disse. */
 export const SLEIGH_REAR_M = 2.8, SLEIGH_FRONT_M = 16.9;
+/** Nissens øyne: høyde over meiene og avstand bak sledens midtpunkt (m). Kameraet sitter der i nissens utsikt. */
+export const SANTA_EYE_M = { up: 2.55, back: 0.4 };
 /** Radene med reinsdyr: avstand foran sledens midtpunkt (m). Rudolf går alene forrest. */
 const ROWS_M = [4.6, 7.2, 9.8, 12.4], RUDOLF_M = 15.2;
 
@@ -61,6 +63,15 @@ export function legSwing(phase: number, front: boolean, left: boolean): number {
   return 0.75 * Math.sin(phase + (front ? 0 : Math.PI * 0.85) + (left ? 0.5 : 0));
 }
 
+/** En pakke med bånd i kryss og sløyfe, lagt i gruppa `g` med midten i gruppas origo. */
+function giftBox(g: THREE.Group, size: number, paper: number, ribbon: number): THREE.Group {
+  part(g, box(size, size, size), paper);
+  part(g, box(size * 1.03, size * 1.03, size * 0.16), ribbon);
+  part(g, box(size * 0.16, size * 1.03, size * 1.03), ribbon);
+  part(g, sph(size * 0.14), ribbon, 0, size * 0.56, 0); // sløyfe
+  return g;
+}
+
 interface Deer { obj: THREE.Group; legs: { hip: THREE.Group; knee: THREE.Group; front: boolean; left: boolean }[]; offset: number }
 
 /** Ett reinsdyr med klovene i y = 0 og mulen mot -z. Rudolf har lysende rød mule. */
@@ -110,7 +121,7 @@ function reindeer(parent: THREE.Object3D, x: number, z: number, rudolf: boolean,
 }
 
 /** Sleden: meier, karosseri, sete, lykt, sekk med pakker, og nissen selv. */
-function sleighBody(parent: THREE.Object3D): { runners: THREE.Group; lantern: THREE.Mesh } {
+function sleighBody(parent: THREE.Object3D): { runners: THREE.Group; santa: THREE.Group } {
   // Meiene henger i en egen gruppe: understellsspaken (G) senker dem ned til bakken
   const runners = group(parent);
   for (const s of [-1, 1]) {
@@ -140,7 +151,7 @@ function sleighBody(parent: THREE.Object3D): { runners: THREE.Group; lantern: TH
   // Lykt på en stang foran til høyre
   rod(parent, [0.8, 1.5, -2.2], [0.8, 2.25, -2.3], 0.025, GOLD);
   part(parent, box(0.16, 0.04, 0.16), BLACK, 0.8, 2.37, -2.3);
-  const lantern = part(parent, sph(0.09), glow(0xffd070), 0.8, 2.27, -2.3);
+  part(parent, sph(0.09), glow(0xffd070), 0.8, 2.27, -2.3);
 
   // Sekken bak setet, med pakker som stikker opp
   part(parent, sph(0.72, 1, 1.15, 0.8), SACK, 0, 1.55, 1.65);
@@ -148,14 +159,7 @@ function sleighBody(parent: THREE.Object3D): { runners: THREE.Group; lantern: TH
   const gifts: [number, number, number, number, number, number, number][] = [ // x, y, z, størrelse, papir, bånd, vri
     [-0.25, 2.38, 1.55, 0.42, 0x1f6b3a, GOLD, 0.4], [0.24, 2.42, 1.75, 0.38, 0x2a4fa8, WHITE, -0.3], [0.05, 2.62, 1.5, 0.3, 0xe2b93b, RED, 0.9], [-0.1, 2.3, 1.95, 0.34, 0xc8202a, WHITE, 1.3],
   ];
-  for (const [x, y, z, size, paper, ribbon, turn] of gifts) {
-    const gift = group(parent, x, y, z);
-    gift.rotation.set(turn * 0.3, turn, turn * 0.2);
-    part(gift, box(size, size, size), paper);
-    part(gift, box(size * 1.03, size * 1.03, size * 0.16), ribbon);
-    part(gift, box(size * 0.16, size * 1.03, size * 1.03), ribbon);
-    part(gift, sph(size * 0.14), ribbon, 0, size * 0.56, 0); // sløyfe
-  }
+  for (const [x, y, z, size, paper, ribbon, turn] of gifts) giftBox(group(parent, x, y, z), size, paper, ribbon).rotation.set(turn * 0.3, turn, turn * 0.2);
   // en sukkerstang som stikker opp av sekken
   tube(parent, [[0.42, 2.1, 1.45], [0.46, 2.75, 1.42], [0.4, 2.9, 1.4], [0.28, 2.86, 1.4], [0.26, 2.74, 1.4]], 0.04, WHITE);
   for (const y of [2.2, 2.4, 2.6]) part(parent, new THREE.TorusGeometry(0.042, 0.012, 4, 8), RED, 0.44, y, 1.43, Math.PI / 2);
@@ -191,7 +195,7 @@ function sleighBody(parent: THREE.Object3D): { runners: THREE.Group; lantern: TH
   rod(santa, [0, 2.63, -0.02], [0, 2.98, 0.14], 0.22, RED, 0.12);
   rod(santa, [0, 2.98, 0.14], [0.06, 2.96, 0.5], 0.12, RED, 0.05);
   part(santa, sph(0.085), WHITE, 0.07, 2.92, 0.56);
-  return { runners, lantern };
+  return { runners, santa };
 }
 
 /** Det sleden trenger å vite for hvert bilde. */
@@ -204,38 +208,74 @@ export interface SleighFrame {
   gear: number;
   /** Om sleden er i lufta: da legges det ut glitter bak den. */
   flying: boolean;
+  /** Krengning (rad, positiv = høyre side ned). Sleden og hvert reinsdyr krenger hver for seg, om sin egen akse. */
+  roll?: number;
+  /** Hvor fort kursen dreier (rad/s, positiv = mot høyre). Spannet bøyer seg inn i svingen. */
+  turn?: number;
+  /** Kameraet sitter der nissen sitter (C): da tegnes han ikke, så lua og skjegget ikke står i veien. */
+  pov?: boolean;
+  /** Bakkens høyde (m) under et punkt i verden (x øst, z sør): der blir pakkene som kastes liggende. Uten den: 0. */
+  groundAt?: (x: number, z: number) => number;
 }
 
 export interface Sleigh {
-  /** Selve modellen: plasseres og dreies som flyet. */
+  /** Selve modellen: plasseres som flyet og dreies med kurs og nese opp/ned. Krengningen gis til `update`. */
   obj: THREE.Group;
   /** Glitteret bak sleden. Ligger i verdenskoordinater, så det skal rett inn i scenen, ikke i `obj`. */
   trail: THREE.Points;
+  /** Pakkene nissen har kastet (mellomrom). Også i verdenskoordinater, rett inn i scenen. */
+  gifts: THREE.Group;
+  /** Kast en pakke ut over siden. `velocity` er sledens fart i verden (m/s: øst, opp, sør); pakken får den med seg. */
+  throwGift(velocity: V3): void;
   update(f: SleighFrame): void;
 }
 
 const TRAIL_N = 160, TRAIL_LIFE_S = 2.2;
+/** Pakkene som kastes. SYNTETISK: de vokser til tre ganger størrelsen på vei ned (en pakke på 45 cm synes ikke
+ *  fra 300 m), bremses av lufta så de blir hengende etter sleden, og ligger et halvt minutt der de lander. */
+const GIFT_N = 24, GIFT_SIZE_M = 0.45, GIFT_GROW = 3, GIFT_REST_S = 30, GIFT_FALL_MS = 26, GIFT_DRAG_S = 2.5;
+const GIFT_PAPER: [number, number][] = [[0x1f6b3a, GOLD], [0x2a4fa8, WHITE], [0xe2b93b, RED], [0xc8202a, WHITE], [0x7a2a8a, GOLD], [WHITE, RED]];
+/** Spannets bue i en sving. SYNTETISK og sterkt overdrevet: i 140 kt og 30° krengning er den ekte buen over 19 m
+ *  bare én grad. Krumningen (rad per m framover) er kursendringen ganger dette, høyst BEND_MAX (38° ved Rudolf). */
+const BEND_PER_TURN = 0.4, BEND_MAX = 0.044, BEND_LAG_S = 0.45;
+
+/** Plass og dreining for noe som går `d` m foran sleden når spannet følger en sirkelbue med krumning `k`
+ *  (positiv = mot høyre, +x): [x, z, vinkel]. Rett fram (k = 0) er [0, -d, 0]. */
+export function onArc(d: number, k: number): [number, number, number] {
+  const a = k * d;
+  return Math.abs(k) < 1e-6 ? [0, -d, 0] : [(1 - Math.cos(a)) / k, -Math.sin(a) / k, a];
+}
 
 export function buildSleigh(): Sleigh {
   const obj = new THREE.Group();
   obj.rotation.order = "YXZ";
-  const { runners } = sleighBody(obj);
+  const body = group(obj); // sleden med nissen: krenger om sin egen akse
+  const { runners, santa } = sleighBody(body);
 
-  // Spannet: fire par og Rudolf forrest, på hver side av en dragstang
-  const deer: Deer[] = [];
-  ROWS_M.forEach((z, i) => { for (const s of [-1, 1]) deer.push(reindeer(obj, s * 0.62, -z, false, i * 1.1 + (s > 0 ? 0.6 : 0))); });
-  deer.push(reindeer(obj, 0, -RUDOLF_M, true, 4.4));
-  const last = ROWS_M[ROWS_M.length - 1];
-  rod(obj, [0, 0.7, -2.2], [0, 1.0, -ROWS_M[0] + 0.9], 0.04, LEATHER); // dragstanga fra sleden
-  rod(obj, [0, 1.0, -ROWS_M[0] + 0.9], [0, 1.0, -last - 0.6], 0.04, LEATHER);
-  rod(obj, [0, 1.0, -last - 0.6], [0, 1.2, -RUDOLF_M + 0.2], 0.025, LEATHER); // line fram til Rudolf
-  for (const z of ROWS_M) {
-    rod(obj, [-0.62, 1.52, -z - 0.3], [0.62, 1.52, -z - 0.3], 0.03, LEATHER); // åk over ryggene
-    rod(obj, [0, 1.52, -z - 0.3], [0, 1.0, -z - 0.3], 0.025, LEATHER);
-    for (const s of [-1, 1]) part(obj, sph(0.055), GOLD, s * 0.3, 1.47, -z - 0.3); // bjeller på åket
-  }
-  // Tømmene: fra vottene, over åkene, fram til Rudolfs halsring
-  for (const s of [-1, 1]) tube(obj, [[s * 0.32, 1.76, -0.5], [s * 0.3, 1.66, -2.6], ...ROWS_M.map((z) => [s * 0.2, 1.58, -z - 0.3] as V3), [s * 0.12, 1.5, -RUDOLF_M + 0.7]], 0.014, LEATHER);
+  // Spannet: fire par og Rudolf forrest. Hver rad er et eget ledd med sine dyr, sitt åk og sin bit av dragstanga
+  // og tømmene (bakover til leddet bak), så spannet kan bøye seg i en bue i svingene (se update).
+  const deer: Deer[] = [], stations: { d: number; obj: THREE.Group }[] = [];
+  ROWS_M.forEach((d, i) => {
+    const st = group(obj, 0, 0, -d), back = i ? d - ROWS_M[i - 1] : d - 2.2; // m bakover til forrige ledd, eller til sleden
+    st.rotation.order = "YXZ";
+    stations.push({ d, obj: st });
+    for (const s of [-1, 1]) deer.push(reindeer(st, s * 0.62, 0, false, i * 1.1 + (s > 0 ? 0.6 : 0)));
+    rod(st, [0, 1.0, -0.3], [0, i ? 1.0 : 0.7, back - (i ? 0.3 : 0)], 0.04, LEATHER); // dragstanga
+    rod(st, [-0.62, 1.52, -0.3], [0.62, 1.52, -0.3], 0.03, LEATHER); // åk over ryggene
+    rod(st, [0, 1.52, -0.3], [0, 1.0, -0.3], 0.025, LEATHER);
+    for (const s of [-1, 1]) {
+      part(st, sph(0.055), GOLD, s * 0.3, 1.47, -0.3); // bjeller på åket
+      // tømmene: bakover til åket bak, og fra første rad til nissens votter
+      if (i) rod(st, [s * 0.2, 1.58, -0.3], [s * 0.2, 1.58, back - 0.3], 0.014, LEATHER);
+      else tube(st, [[s * 0.2, 1.58, -0.3], [s * 0.3, 1.66, d - 2.6], [s * 0.32, 1.76, d - 0.5]], 0.014, LEATHER);
+    }
+  });
+  const lead = group(obj, 0, 0, -RUDOLF_M), last = ROWS_M[ROWS_M.length - 1], gap = RUDOLF_M - last;
+  lead.rotation.order = "YXZ";
+  stations.push({ d: RUDOLF_M, obj: lead });
+  deer.push(reindeer(lead, 0, 0, true, 4.4));
+  rod(lead, [0, 1.2, 0.2], [0, 1.0, gap - 0.3], 0.025, LEATHER); // line fram til Rudolf
+  for (const s of [-1, 1]) rod(lead, [s * 0.12, 1.5, 0.7], [s * 0.2, 1.58, gap - 0.3], 0.014, LEATHER);
 
   // Glitter: en ring av punkter som slippes bak sleden og dør ut. Fargen har alfa (fjerde tall): 0 = usynlig.
   const pos = new Float32Array(TRAIL_N * 3), col = new Float32Array(TRAIL_N * 4), born = new Float32Array(TRAIL_N).fill(-1e9);
@@ -252,25 +292,83 @@ export function buildSleigh(): Sleigh {
   sprite.needsUpdate = true;
   const trail = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.42, map: sprite, vertexColors: true, transparent: true, depthWrite: false, fog: false }));
   trail.frustumCulled = false; // punktene flytter seg; three.js regner ikke omrisset på nytt
-  let next = 0, emitted = 0, lastNow = -1, phase = 0;
+  let next = 0, emitted = 0, lastNow = -1, phase = 0, bend = 0;
+
+  // Pakkene: et fast antall som brukes om igjen, den eldste først
+  const gifts = new THREE.Group();
+  const pool = Array.from({ length: GIFT_N }, (_, i) => {
+    const mesh = giftBox(group(gifts), GIFT_SIZE_M, ...GIFT_PAPER[i % GIFT_PAPER.length]);
+    mesh.visible = false;
+    return { mesh, vel: new THREE.Vector3(), spin: new THREE.Vector3(), age: 0, restS: -1 }; // restS >= 0: ligger på bakken
+  });
+  let thrown = 0;
+  const throwGift = (velocity: V3): void => {
+    const g = pool[thrown % GIFT_N], side = thrown % 2 ? 1 : -1; // annenhver til hver side
+    thrown++;
+    obj.updateMatrixWorld(true);
+    g.mesh.position.set(side * 1.1, 2.0, 1.2).applyMatrix4(obj.matrixWorld);
+    // sledens fart, pluss et kast ut til siden og litt opp
+    g.vel.set(side * 5, 3.5, 0).applyQuaternion(obj.quaternion).add(new THREE.Vector3(...velocity));
+    g.spin.set(2 + (thrown % 3), 1.5 * side, 3 - (thrown % 4));
+    g.mesh.scale.setScalar(1);
+    g.mesh.visible = true;
+    g.age = 0;
+    g.restS = -1;
+  };
+  const moveGifts = (dt: number, groundAt: (x: number, z: number) => number): void => {
+    for (const g of pool) {
+      if (!g.mesh.visible) continue;
+      if (g.restS >= 0) { // ligger på bakken til tida er ute
+        if ((g.restS += dt) > GIFT_REST_S) g.mesh.visible = false;
+        continue;
+      }
+      g.age += dt;
+      const slow = Math.exp(-dt / GIFT_DRAG_S); // lufta bremser farten framover og setter et tak på fallet
+      g.vel.x *= slow;
+      g.vel.z *= slow;
+      g.vel.y = Math.max(-GIFT_FALL_MS, g.vel.y - 9.81 * dt);
+      g.mesh.position.addScaledVector(g.vel, dt);
+      g.mesh.rotation.x += g.spin.x * dt; g.mesh.rotation.y += g.spin.y * dt; g.mesh.rotation.z += g.spin.z * dt;
+      const scale = 1 + (GIFT_GROW - 1) * Math.min(1, g.age / 1.2);
+      g.mesh.scale.setScalar(scale);
+      const floor = groundAt(g.mesh.position.x, g.mesh.position.z) + (GIFT_SIZE_M * scale) / 2;
+      if (g.mesh.position.y <= floor) { // framme: blir liggende rett vei
+        g.mesh.position.y = floor;
+        g.mesh.rotation.set(0, g.mesh.rotation.y, 0);
+        g.restS = 0;
+      }
+    }
+  };
   const rear = new THREE.Vector3();
 
   const update = (f: SleighFrame): void => {
-    const dt = lastNow < 0 ? 0 : Math.min(0.1, Math.max(0, f.now - lastNow));
+    const first = lastNow < 0, dt = first ? 0 : Math.min(0.1, Math.max(0, f.now - lastNow));
     lastNow = f.now;
+    // Buen: spannet går foran inn i svingen og sleden følger etter. Krumningen glir mot målet, så buen ikke rykker.
+    const roll = f.roll ?? 0, want = Math.max(-BEND_MAX, Math.min(BEND_MAX, (f.turn ?? 0) * BEND_PER_TURN));
+    bend = first ? want : bend + (want - bend) * (1 - Math.exp(-dt / BEND_LAG_S));
+    body.rotation.z = -roll;
+    santa.visible = !f.pov;
+    for (const st of stations) {
+      const [ax, az, a] = onArc(st.d, bend);
+      st.obj.position.set(ax, 0, az);
+      st.obj.rotation.set(0, -a, -roll);
+    }
     runners.position.y = (1 - f.gear) * 0.32; // meiene trukket opp under karosseriet
-    // Galopp: tre sprang i sekundet i fart, saktere under taksing, stille når sleden står
-    phase += dt * 2 * Math.PI * Math.min(3, f.spd / 6);
-    const run = f.gear * Math.min(1, f.spd / 2); // 0 = strukket ut (meiene oppe) eller står stille, 1 = løper
+    // Galopp: tre sprang i sekundet i fart, saktere under taksing, stille når sleden står. Med meiene oppe løper
+    // dyra videre, men med lange, strakte sprang (to i sekundet).
+    phase += dt * 2 * Math.PI * Math.min(2 + f.gear, f.spd / 6);
+    const run = Math.min(1, f.spd / 2); // 0 = står stille, 1 = løper
     for (const d of deer) {
       const p = phase + d.offset;
       d.obj.position.y = run * 0.07 * Math.sin(p * 2) + (1 - f.gear) * 0.12;
       d.obj.rotation.x = run * 0.04 * Math.sin(p);
       for (const leg of d.legs) {
-        // meiene oppe: beina strukket fram og bak, som reinsdyr som flyr. Nede: galopp, med kneet bøyd når beinet føres fram.
-        const stretch = (leg.front ? 1.15 : -1.05) * (1 - f.gear) * Math.min(1, f.spd / 2), swing = legSwing(p, leg.front, leg.left);
+        // meiene oppe: beina svinger rundt en strukket stilling (forbeina fram, bakbeina bak), som reinsdyr som flyr.
+        // Nede: galopp rett under kroppen. Kneet bøyes når beinet føres fram.
+        const stretch = (leg.front ? 0.6 : -0.55) * (1 - f.gear) * run, swing = legSwing(p, leg.front, leg.left);
         leg.hip.rotation.x = stretch + run * swing;
-        leg.knee.rotation.x = -run * Math.max(0, Math.cos(p + (leg.front ? 0 : Math.PI * 0.85) + (leg.left ? 0.5 : 0))) * 0.9;
+        leg.knee.rotation.x = -run * Math.max(0, Math.cos(p + (leg.front ? 0 : Math.PI * 0.85) + (leg.left ? 0.5 : 0))) * (0.9 - 0.3 * (1 - f.gear));
       }
     }
     // Glitter: ett korn per 1,5 hundredels sekund mens sleden flyr
@@ -294,6 +392,7 @@ export function buildSleigh(): Sleigh {
       col[i * 4 + 3] = k;
     }
     geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
+    moveGifts(dt, f.groundAt ?? (() => 0));
   };
-  return { obj, trail, update };
+  return { obj, trail, gifts, throwGift, update };
 }
