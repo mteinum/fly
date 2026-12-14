@@ -8,13 +8,13 @@ import { loadTestTerrain } from "./testTerrain";
 
 const FT = 3.28084;
 let clock = 0;
-const param = () => ({ value: 0, setTargetAtTime() {} });
-const node = () => ({ connect: (n: unknown) => n, gain: param(), frequency: param(), Q: param(), playbackRate: param(), type: "", curve: null, loop: false, loopStart: 0, loopEnd: 0, buffer: null, start() {} });
+const param = () => ({ value: 0, setTargetAtTime() {}, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+const node = () => ({ connect: (n: unknown) => n, gain: param(), frequency: param(), Q: param(), playbackRate: param(), type: "", curve: null, loop: false, loopStart: 0, loopEnd: 0, buffer: null, start() {}, stop() {} });
 class FakeContext {
   state = "running";
   destination = node();
   get currentTime() { return clock; }
-  createGain = node; createBufferSource = node; createBiquadFilter = node; createWaveShaper = node;
+  createGain = node; createBufferSource = node; createOscillator = node; createBiquadFilter = node; createWaveShaper = node;
   decodeAudioData = async () => ({ duration: 1 });
 }
 
@@ -88,6 +88,32 @@ describe("lydmotoren", () => {
     expect(played()).toEqual([]);
     for (let i = 0; i < 20; i++) frame(1500);
     expect(played()).toEqual(["radio", "cleared_ENCN_03"]);
+  });
+
+  it("spiller Jingle Bells i sleden, i takt, og ikke i flyet", async () => {
+    const { JINGLE_BELLS } = await import("./audio");
+    // 32 takter i 4/4, og hver takt går opp: ingen note henger over en taktstrek
+    expect(JINGLE_BELLS.reduce((s, [, beats]) => s + beats, 0)).toBe(32 * 4);
+    let beat = 0;
+    for (const [midi, beats] of JINGLE_BELLS) {
+      expect(Math.floor(beat / 4)).toBe(Math.floor((beat + beats - 0.01) / 4));
+      expect(midi).toBeGreaterThanOrEqual(55); // G3 til A4: melodiens omfang
+      expect(midi).toBeLessThanOrEqual(69);
+      beat += beats;
+    }
+    expect(JINGLE_BELLS.slice(-1)[0]).toEqual([60, 4]); // slutter på grunntonen
+
+    const { audio, frame, game } = await setup("external");
+    for (let i = 0; i < 100; i++) frame(1500); // 5 s i flyet
+    expect(audio.status.musicNotes).toBe(0);
+    game.craft = "sleigh";
+    for (let i = 0; i < 200; i++) frame(1500); // 10 s i sleden: 0,3 s per fjerdedel, så rundt 32 fjerdedeler
+    const notes = audio.status.musicNotes;
+    expect(notes).toBeGreaterThan(20);
+    expect(notes).toBeLessThan(34);
+    game.craft = "plane";
+    for (let i = 0; i < 100; i++) frame(1500);
+    expect(audio.status.musicNotes).toBe(notes); // stille igjen i flyet
   });
 
   it("leser opp vinden i klareringen når det blåser, med kast", async () => {
