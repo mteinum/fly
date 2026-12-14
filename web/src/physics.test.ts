@@ -343,3 +343,81 @@ describe("vind", () => {
     expect([v.east, v.north, v.speed, v.track]).toEqual([0, 70, 70, 0]);
   });
 });
+
+describe("nissens slede (easy): lett å lande, og kan ikke krasje", () => {
+  const hdg = (le.headingGridDeg * Math.PI) / 180;
+  const onRwy = (f: number): [number, number] => [le.x + f * (he.x - le.x), le.y + f * (he.y - le.y)];
+  /** Fly sleden fra 2 m over bakken i `seconds`, og gi tilbake hva som ble sagt underveis. */
+  const fly = (start: object, seconds = 2, K = {}) => {
+    const P = Object.assign(newPlane(), { hdg, spd: 62, pitch: -0.03, thr: 0.3 }, start), said: string[] = [];
+    P.alt = Math.max(0, t.heightAt(P.x, P.y)) + 2;
+    for (let i = 0; i < seconds * 50; i++) update(P, t, airport, K, 0.02, (m) => { if (said.at(-1) !== m) said.push(m); }, CALM, true);
+    return { P, said };
+  };
+
+  it("lander med meiene oppe, som så felles ned", () => {
+    const [x, y] = onRwy(0.3);
+    const { P, said } = fly({ x, y, gearDown: false, gear: 0 });
+    expect(P.state).toBe("landed");
+    expect(P.gear).toBe(1);
+    expect(said[0]).toMatch(/^Landed/);
+  });
+
+  it("lander selv om det går fort, bratt og skjevt: det flyet ville krasjet av", () => {
+    const [x, y] = onRwy(0.2);
+    const hard = { x, y, spd: 95, pitch: -0.1 }; // 185 kt og 9,5 m/s ned
+    const plane = Object.assign(newPlane(), { hdg, thr: 0.3 }, hard);
+    plane.alt = t.heightAt(x, y) + 2;
+    for (let i = 0; i < 100 && plane.state === "fly"; i++) update(plane, t, airport, {}, 0.02, quiet);
+    expect(plane.state).toBe("crash");
+    expect(fly(hard).P.state).toBe("landed");
+    expect(fly({ x, y, roll: 0.45, pitch: -0.1 }, 0.3).P.state).toBe("landed"); // 0,36 rad krengning i det den tar bakken
+  });
+
+  it("spretter opp igjen fra gress, vann og hustak i stedet for å krasje", () => {
+    const side: [number, number] = [onRwy(0.5)[0] + (Math.cos(hdg) * 150) / t.cell, onRwy(0.5)[1] + (Math.sin(hdg) * 150) / t.cell];
+    expect(onRunway(t, airport, ...side)).toBe(false);
+    const [fx, fy] = t.utmToGrid(92000, 6469000); // fjorden
+    for (const [x, y, text] of [[...side, /^Boing/], [fx, fy, /^Splash! Up we go/]] as [number, number, RegExp][]) {
+      const { P, said } = fly({ x, y });
+      expect(P.state).toBe("fly");
+      expect(said[0]).toMatch(text);
+      expect(P.alt - Math.max(0, t.heightAt(P.x, P.y))).toBeGreaterThan(3); // på vei opp igjen
+      expect(P.pitch).toBeGreaterThan(0);
+    }
+    // et bygg: sleden kommer rett mot det i takhøyde
+    let ci = -1;
+    for (let i = 0; i < t.sKind.length && ci < 0; i++) {
+      const cx = i % t.width, cy = (i / t.width) | 0, inner = cx > 20 && cx < t.width - 20 && cy > 20 && cy < t.height - 20; // ikke ved kartkanten
+      if (inner && t.sKind[i] === BUILDING && t.sTop[i] > t.heightAt(cx + 0.5, cy + 0.5) + 6) ci = i;
+    }
+    expect(ci).toBeGreaterThan(0);
+    const bx = (ci % t.width) + 0.5, by = ((ci / t.width) | 0) + 0.5;
+    const P = Object.assign(newPlane(), { x: bx, y: by + 1.2, alt: t.sTop[ci] - 2, hdg: 0, spd: 60, pitch: 0, thr: 0.4 });
+    let said = "";
+    for (let i = 0; i < 100; i++) update(P, t, airport, {}, 0.02, (m) => { said ||= m; }, CALM, true);
+    expect(P.state).toBe("fly");
+    expect(said).toMatch(/^Boing/);
+  });
+
+  it("steiler ikke: nesa faller ikke når farten er lav", () => {
+    const start = { x: onRwy(0.5)[0], y: onRwy(0.5)[1], spd: 30, pitch: 0.05, thr: 0, flapCfg: 0, flaps: 0 };
+    const sleigh = Object.assign(newPlane(), { hdg }, start, { alt: 800 }), plane = Object.assign(newPlane(), { hdg }, start, { alt: 800 });
+    expect(sleigh.spd).toBeLessThan(stallSpeed(sleigh));
+    for (let i = 0; i < 50; i++) { update(sleigh, t, airport, {}, 0.02, quiet, CALM, true); update(plane, t, airport, {}, 0.02, quiet); }
+    expect(plane.pitch).toBeLessThan(-0.3); // flyet stuper
+    expect(sleigh.pitch).toBeGreaterThan(0); // sleden glir videre
+  });
+
+  it("stanser på banen, og kjører ikke utfor om den lander helt i enden", () => {
+    const [x, y] = onRwy(0.97);
+    const { P, said } = fly({ x, y, spd: 80 }, 30);
+    expect(P.state).toBe("landed");
+    expect(P.spd).toBe(0);
+    expect(said.join(" ")).not.toMatch(/overrun/i);
+    // midt på banen: 8 m/s² stanser sleden på under 450 m
+    const mid = fly({ x: onRwy(0.1)[0], y: onRwy(0.1)[1], spd: 80 }, 30).P;
+    expect(mid.spd).toBe(0);
+    expect(runwayOffset(t, rw, mid.x, mid.y).along).toBeLessThan(0.1 * rw.lengthM + 450);
+  });
+});

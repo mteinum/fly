@@ -414,7 +414,7 @@ export function createGame(terrain: Terrain, focus: HTMLElement, weather: Weathe
       if (msg.t > 0) msg.t -= dt;
       const wasFlying = P.state === "fly";
       if (wasFlying) approach.elapsedS += dt; // stoppeklokka på panelet: står når flyet har landet
-      const again = update(P, terrain, airport, controls(dt), dt, say, wind.vector);
+      const again = update(P, terrain, airport, controls(dt), dt, say, wind.vector, game.craft === "sleigh");
       taxiStep(dt);
       if (wasFlying && P.state === "fly") {
         const sights = game.sights;

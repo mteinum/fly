@@ -57,6 +57,15 @@ export const PITCH_RATE = 0.2;
 const APPROACH_FLAPS = 2;
 const APPROACH_SPEED = 82; // m/s (160 kt)
 
+/* Nissens slede er lett å fly (`easy` i update): det er mest unger som flyr den. SYNTETISK alt sammen.
+ * Sleden kan ikke krasje. Tar den borti bakken, vannet, et hus eller en bru, spretter den opp igjen. Den lander
+ * på rullebanen uansett fart, også med meiene oppe (de felles ned av seg selv), og tåler bratt nedstigning og
+ * skjeve vinger. Den steiler ikke, bremser hardt etter landing, stanser ved baneenden i stedet for å kjøre ut,
+ * og kan kjøre på gresset. */
+const EASY_SINK = -12, EASY_ROLL = 0.6; // m/s og rad: grensene for en landing (flyets er -4 og 0,2)
+const EASY_BOUNCE_M = 4, EASY_BOUNCE_PITCH = 0.14; // så høyt løftes sleden over det den traff, og nesa pekes opp
+const EASY_DECEL = 8; // m/s² under utrullingen: som autobrems MAX
+
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const table = (t: number[], flaps: number): number => {
   const i = Math.min(Math.floor(flaps), t.length - 2), f = flaps - i;
@@ -179,7 +188,8 @@ export function onPavement(t: Terrain, airport: Airport, x: number, y: number): 
 
 /** Ett steg med taksing: piloten styrer nesehjulet med piltastene, gir gass med W og S og bremser med mellomrom
  *  eller pil ned. Forlater flyet asfalten, kjører det seg fast (eller krasjer, i fart). */
-function taxi(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: number, say: Say): void {
+function taxi(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: number, say: Say, easy = false): void {
+  const fromX = P.x, fromY = P.y;
   if (!P.speedBrake) P.brake = Math.max(0, P.brake - dt / BRAKE_TIME); // bakkespoilerne legges inn igjen
   P.thr = clamp(P.thr + 0.4 * dt * (axis(K.KeyW) - axis(K.KeyS)), 0, TAXI_MAX_THR);
   const braking = Math.max(axis(K.Space), axis(K.ArrowDown));
@@ -193,6 +203,10 @@ function taxi(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: number, say: 
   P.y -= (Math.cos(P.hdg) * P.spd * dt) / t.cell;
   P.alt = Math.max(0, t.heightAt(P.x, P.y)) + 1; // følger bakken
   if (onPavement(t, airport, P.x, P.y)) return;
+  if (easy) { // sleden går fint på gress og snø, men stanser i vannkanten og ved kartkanten
+    if (!t.inBounds(P.x, P.y) || t.isWater(P.x, P.y)) { P.x = fromX; P.y = fromY; P.spd = 0; P.alt = Math.max(0, t.heightAt(P.x, P.y)) + 1; }
+    return;
+  }
   if (P.spd > TAXI_CRASH_SPEED) {
     P.state = "crash"; P.t = 3;
     say("Left the taxiway at speed!", 3);
@@ -284,8 +298,9 @@ export function moveFlaps(P: Plane, step: number, say: Say): void {
 }
 
 /** Ett fysikksteg. Returnerer true når flyet skal settes tilbake på innflyging. `wind` flytter flyet over bakken
- *  (fart og stigning er fortsatt i forhold til lufta); etter landing ruller flyet på hjulene og vinden virker ikke. */
-export function update(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: number, say: Say, wind: Wind = CALM): boolean {
+ *  (fart og stigning er fortsatt i forhold til lufta); etter landing ruller flyet på hjulene og vinden virker ikke.
+ *  `easy` er nissens slede: den kan ikke krasje (se EASY_SINK over). */
+export function update(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: number, say: Say, wind: Wind = CALM, easy = false): boolean {
   if (P.state !== "fly") {
     P.t -= dt;
     if (P.state === "landed" && P.parked) { brakes(P, 0, dt); P.wheelBrake = 1; return false; } // parkeringsbremsen står på
@@ -295,7 +310,7 @@ export function update(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: numb
       say("← → steer · W / S thrust · Space brake · follow the green line", 7);
     }
     if (P.state === "landed" && P.taxi) {
-      taxi(P, t, airport, K, dt, say);
+      taxi(P, t, airport, K, dt, say, easy);
       return false;
     }
     if (P.state === "landed") {
@@ -303,7 +318,7 @@ export function update(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: numb
       // nesehjulet retter flyet inn etter banen (SYNTETISK: spillet har ikke sideror eller hjulstyring).
       if (P.spoilersArmed || P.speedBrake) P.brake = Math.min(1, P.brake + dt / BRAKE_TIME);
       // Mellomrom er fotbremsene: full bremsing under utrullingen, for å rekke en avkjøring autobremsen ville rullet forbi
-      const decel = Math.max(AUTOBRAKE_DECEL[P.autobrake], MANUAL_BRAKE * axis(K.Space));
+      const decel = Math.max(AUTOBRAKE_DECEL[P.autobrake], MANUAL_BRAKE * axis(K.Space), easy ? EASY_DECEL : 0);
       brakes(P, decel, dt); // autobremsen holder flyet også når det har stanset, til piloten tar over
       P.spd = Math.max(0, P.spd - decel * dt);
       const end = airport.runways.flatMap((rw) => rw.ends).find((e) => e.ident === P.touchdown?.runway);
@@ -314,7 +329,8 @@ export function update(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: numb
       P.x += (Math.sin(P.hdg) * P.spd * dt) / t.cell;
       P.y -= (Math.cos(P.hdg) * P.spd * dt) / t.cell;
       P.alt = Math.max(0, t.heightAt(P.x, P.y)) + 1; // følger bakken: en bane som stiger ville ellers svelget flyet
-      if (P.spd > OVERRUN_SPEED && !onRunway(t, airport, P.x, P.y)) {
+      if (easy && !onRunway(t, airport, P.x, P.y)) P.spd = 0; // sleden stanser ved kanten
+      else if (P.spd > OVERRUN_SPEED && !onRunway(t, airport, P.x, P.y)) {
         P.state = "crash"; P.t = 3;
         say("Runway overrun! Land earlier or use more autobrake (3 = MAX).", 3.5);
         return false;
@@ -338,7 +354,7 @@ export function update(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: numb
   // mer motstand gir også raskere fartsendring
   const response = 0.35 * (1 + 0.075 * P.flaps + 0.2 * P.gear + 0.3 * P.brake);
   P.spd += (targetSpeed(P, P.thr) - P.spd) * response * dt - G * Math.sin(P.pitch) * dt;
-  if (P.spd < stallSpeed(P)) P.pitch -= 0.5 * dt;
+  if (!easy && P.spd < stallSpeed(P)) P.pitch -= 0.5 * dt;
   P.spd = Math.max(20, P.spd);
   P.hdg += turnRate(P) * dt;
   const d = (P.spd * Math.cos(P.pitch) * dt) / t.cell;
@@ -353,8 +369,17 @@ export function update(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: numb
     return false;
   }
   const ci = t.cellIndex(P.x, P.y), kind = t.sKind[ci];
+  /** Sleden spretter opp fra det den traff (`top` er høyden på det), i stedet for å krasje. */
+  const bounce = (top: number, text: string): false => {
+    P.alt = top + EASY_BOUNCE_M;
+    P.pitch = Math.max(P.pitch, EASY_BOUNCE_PITCH);
+    P.roll *= 0.5;
+    say(text, 2.5);
+    return false;
+  };
   // Bru: bare dekket er solid, så det går an å fly under
   if (kind === BRIDGE && P.alt <= t.sTop[ci] + 1.5 && P.alt >= t.sBase[ci] - 1) {
+    if (easy) return bounce(t.sTop[ci], "Boing! Over the bridge we go.");
     P.state = "crash"; P.t = 2.5;
     say("Hit the bridge!", 2.5);
     return false;
@@ -362,6 +387,7 @@ export function update(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: numb
   // Kirketårn: smalere enn en celle, så de sjekkes for seg
   for (const [tx, ty, , top] of t.churchTowers) {
     if (P.alt <= top + 1.5 && Math.abs(P.x - tx) * t.cell < CHURCH_TOWER_HALF_WIDTH + 1.5 && Math.abs(P.y - ty) * t.cell < CHURCH_TOWER_HALF_WIDTH + 1.5) {
+      if (easy) return bounce(top, "Boing! Mind the church tower.");
       P.state = "crash"; P.t = 2.5;
       say("Hit the church tower!", 2.5);
       return false;
@@ -369,6 +395,7 @@ export function update(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: numb
   }
   for (const [tx, ty, , top, tower] of t.lighthouses) {
     if (tower && P.alt <= top + 1.5 && Math.abs(P.x - tx) * t.cell < LIGHTHOUSE_RADIUS + 1.5 && Math.abs(P.y - ty) * t.cell < LIGHTHOUSE_RADIUS + 1.5) {
+      if (easy) return bounce(top, "Boing! Mind the lighthouse.");
       P.state = "crash"; P.t = 2.5;
       say("Hit the lighthouse!", 2.5);
       return false;
@@ -377,6 +404,7 @@ export function update(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: numb
   let gh = Math.max(0, t.heightAt(P.x, P.y));
   if (kind === BUILDING && t.sTop[ci] > gh) {
     if (P.alt <= t.sTop[ci] + 1.5) {
+      if (easy) return bounce(t.sTop[ci], "Boing! Off the rooftop.");
       P.state = "crash"; P.t = 2.5; P.alt = t.sTop[ci] + 1;
       say("Hit a building!", 2.5);
       return false;
@@ -385,7 +413,16 @@ export function update(P: Plane, t: Terrain, airport: Airport, K: Keys, dt: numb
   }
   if (P.alt <= gh + 1.5) {
     const vs = verticalSpeed(P);
-    if (onRunway(t, airport, P.x, P.y) && P.gear < 1) {
+    if (easy) {
+      // Sleden: på rullebanen lander den (meiene felles ned selv), ellers spretter den opp igjen
+      if (!onRunway(t, airport, P.x, P.y)) return bounce(gh, t.isWater(P.x, P.y) ? "Splash! Up we go. Land on the runway." : "Boing! Up we go. Land on the runway.");
+      if (vs <= EASY_SINK || Math.abs(P.roll) >= EASY_ROLL) return bounce(gh, "Boing! A little gentler, and we are down.");
+      P.gearDown = true; P.gear = 1;
+      P.touchdown = measureTouchdown(t, airport, P, vs);
+      if (wind.east || wind.north) { const v = groundVelocity(P, wind); P.spd = v.speed; P.hdg = v.track; }
+      P.state = "landed"; P.t = 5; P.alt = gh + 1; P.pitch = 0; P.roll = 0;
+      say("Landed! Ho ho ho!", 5);
+    } else if (onRunway(t, airport, P.x, P.y) && P.gear < 1) {
       P.state = "crash"; P.t = 3; P.alt = gh + 1;
       say("Belly landing! The gear was not down.", 3);
     } else if (onRunway(t, airport, P.x, P.y) && vs > -4 && Math.abs(P.roll) < 0.2 && P.spd < MAX_LANDING_SPEED) {

@@ -58,7 +58,8 @@ web/        Vite + TypeScript + three.js (kun til tegning), ingen spillmotor
     sights.ts      sightseeing: signalbyggene (stedsnavn av typen «landemerke») finnes ved å fly over dem og
                    fotograferes med K (midt i bildet, innen 1,5 km, fri sikt); teller, kart, diplom og bildets overskrift
     flightlog.ts   flylogg per innflyging (UTM 33, sann kurs); O laster ned, utviklingsserveren lagrer i data/flights/
-    sleighModel.ts nissens slede med ni reinsdyr, et alternativ til flyet (I, `game.craft`, ?craft=sleigh). Samme flymodell;
+    sleighModel.ts nissens slede med ni reinsdyr, et alternativ til flyet (I, `game.craft`, ?craft=sleigh). Samme flymodell, men
+                   med snille regler for unger (`easy` i physics.ts: kan ikke krasje, spretter opp, lander uansett);
                    bare utseende, lyd (bjeller for motor), kamera og navn (CRAFT_NAME i plane.ts) skiller. Kameraet «cockpit» er der
                    nissens egen utsikt uten instrumentpanel (C bytter mellom den og kameraet bak; hudCam i main.ts).
                    Mellomrom kaster pakker i lufta (på bakken er det bremsene). Syntetisk

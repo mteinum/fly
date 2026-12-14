@@ -333,7 +333,7 @@ export class GameAudio {
       if (inside && ra > 500 && [...advisories].some((id) => !this.advised.has(id))) this.say("callout", "traffic", 0.95);
       this.advised = advisories;
       // tårnet ser at understellet ikke er ute: én påminnelse per innflyging
-      if (w.gearNotDown && this.warnedGear !== game.approach.count) {
+      if (w.gearNotDown && !sleigh && this.warnedGear !== game.approach.count) { // sleden feller ned meiene selv
         this.warnedGear = game.approach.count;
         if (!tower) this.play("radio", 0.25);
         this.say("tower", "go_around", 0.9, { radio: !tower, force: true });
