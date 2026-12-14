@@ -90,30 +90,26 @@ describe("lydmotoren", () => {
     expect(played()).toEqual(["radio", "cleared_ENCN_03"]);
   });
 
-  it("spiller Jingle Bells i sleden, i takt, og ikke i flyet", async () => {
-    const { JINGLE_BELLS } = await import("./audio");
-    // 32 takter i 4/4, og hver takt går opp: ingen note henger over en taktstrek
-    expect(JINGLE_BELLS.reduce((s, [, beats]) => s + beats, 0)).toBe(32 * 4);
-    let beat = 0;
-    for (const [midi, beats] of JINGLE_BELLS) {
-      expect(Math.floor(beat / 4)).toBe(Math.floor((beat + beats - 0.01) / 4));
-      expect(midi).toBeGreaterThanOrEqual(55); // G3 til A4: melodiens omfang
-      expect(midi).toBeLessThanOrEqual(69);
-      beat += beats;
-    }
-    expect(JINGLE_BELLS.slice(-1)[0]).toEqual([60, 4]); // slutter på grunntonen
-
-    const { audio, frame, game } = await setup("external");
-    for (let i = 0; i < 100; i++) frame(1500); // 5 s i flyet
-    expect(audio.status.musicNotes).toBe(0);
-    game.craft = "sleigh";
-    for (let i = 0; i < 200; i++) frame(1500); // 10 s i sleden: 0,3 s per fjerdedel, så rundt 32 fjerdedeler
-    const notes = audio.status.musicNotes;
-    expect(notes).toBeGreaterThan(20);
-    expect(notes).toBeLessThan(34);
-    game.craft = "plane";
-    for (let i = 0; i < 100; i++) frame(1500);
-    expect(audio.status.musicNotes).toBe(notes); // stille igjen i flyet
+  it("henter julemusikken først når sleden flyr, og bare én gang", async () => {
+    const fetched: string[] = [], realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => { fetched.push(url); return { arrayBuffer: async () => new ArrayBuffer(8) }; }) as unknown as typeof fetch;
+    try {
+      const { audio, frame, game } = await setup("external");
+      fetched.length = 0;
+      for (let i = 0; i < 20; i++) frame(1500);
+      expect(audio.status.music).toBe("idle"); // flyet: musikken er ikke hentet
+      expect(fetched).toEqual([]);
+      game.craft = "sleigh";
+      frame(1500);
+      await new Promise((r) => setTimeout(r, 0));
+      for (let i = 0; i < 20; i++) frame(1500);
+      expect(audio.status.music).toBe("playing");
+      game.craft = "plane";
+      frame(1500);
+      game.craft = "sleigh";
+      frame(1500);
+      expect(fetched).toEqual(["/audio/sleigh_music.mp3"]);
+    } finally { globalThis.fetch = realFetch; }
   });
 
   it("leser opp vinden i klareringen når det blåser, med kast", async () => {

@@ -85,6 +85,12 @@
       "loop": false,
       "prompt": "Short burst of aviation radio static and a click as a transmission starts"
     },
+    "sleigh_music": {
+      "file": "sleigh_music.mp3",
+      "kind": "music",
+      "loop": true,
+      "prompt": "Cheerful instrumental arrangement of the traditional Christmas carol Jingle Bells (James Lord Pierpont, 1857, public domain): glockenspiel and celesta carry the melody, with sleigh bells, pizzicato strings and light brass. Brisk, bright and festive, steady tempo throughout, no vocals, ends cleanly so it can repeat."
+    },
     "alt_1000": {
       "file": "alt_1000.mp3",
       "kind": "speech",

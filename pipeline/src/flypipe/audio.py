@@ -1,9 +1,10 @@
-"""Lyd til spillet, generert med ElevenLabs: lydeffekter og tale.
+"""Lyd til spillet, generert med ElevenLabs: lydeffekter, tale og musikk.
 
 Kjøres som `uv run flypipe audio`. Krever ELEVENLABS_API_KEY i miljøet. Nøkkelen
 brukes bare her og skrives aldri til fil; spillet får ferdige mp3-filer.
 
-Tjenester (verifisert 2026-11-20):
+Tjenester (verifisert 2026-11-20; musikken mot https://api.elevenlabs.io/openapi.json 2026-12-14):
+  POST https://api.elevenlabs.io/v1/music?output_format=mp3_44100_96   {"prompt", "music_length_ms", "force_instrumental"}
   POST https://api.elevenlabs.io/v1/sound-generation        {"text", "duration_seconds", "prompt_influence", "loop"}
   POST https://api.elevenlabs.io/v1/text-to-speech/{voice}  {"text", "model_id"}
 
@@ -45,6 +46,16 @@ EFFECTS: dict[str, tuple[str, float, bool]] = {
     "hohoho": ("A jolly old man with a deep warm voice laughing: ho ho ho, hearty and cheerful, no music", 3, False),
     "sleigh_land": ("A heavy wooden sleigh landing on hard ground: metal runners scraping, many hooves clattering, sleigh bells jangling, then slowing", 3, False),
     "radio": ("Short burst of aviation radio static and a click as a transmission starts", 1, False),
+}
+
+# Musikk: navn -> (beskrivelse, lengde i ms). Spilles i sløyfe i nissens slede.
+MUSIC: dict[str, tuple[str, int]] = {
+    "sleigh_music": (
+        "Cheerful instrumental arrangement of the traditional Christmas carol Jingle Bells (James Lord Pierpont, 1857, public domain): "
+        "glockenspiel and celesta carry the melody, with sleigh bells, pizzicato strings and light brass. Brisk, bright and festive, "
+        "steady tempo throughout, no vocals, ends cleanly so it can repeat.",
+        45000,
+    ),
 }
 
 # Flyplassene spillet har, med navnet flygelederen bruker på tårnet og på stedet.
@@ -135,6 +146,12 @@ def generate(out: Path, raw_dir: Path) -> None:
             print(f"  lydeffekt: {name}")
             path.write_bytes(_post("sound-generation", {"text": prompt, "duration_seconds": seconds, "prompt_influence": 0.5, "loop": loop}, key))
         manifest[name] = {"file": path.name, "kind": "effect", "loop": loop, "prompt": prompt}
+    for name, (prompt, ms) in MUSIC.items():
+        path = out / f"{name}.mp3"
+        if not path.exists():
+            print(f"  musikk: {name}")
+            path.write_bytes(_post("music?output_format=mp3_44100_96", {"prompt": prompt, "music_length_ms": ms, "force_instrumental": True}, key))
+        manifest[name] = {"file": path.name, "kind": "music", "loop": True, "prompt": prompt}
     for name, ((voice_id, voice), text) in {**SPEECH, **tower_speech(raw_dir)}.items():
         path = out / f"{name}.mp3"
         if not path.exists():

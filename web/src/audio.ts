@@ -12,28 +12,9 @@ import type { Airport, Terrain } from "./terrain";
 import { towerView } from "./tower";
 
 const FT = 3.28084;
-/* Julemusikken i sleden: «Jingle Bells» (James Lord Pierpont, 1857; melodien er fri), spilt av spillet selv med
- * klokkespilltoner fra nettleserens lydmotor. Ingen innspilling og ingen lydfil: bare notene under. SYNTETISK klang. */
-const C4 = 60, D4 = 62, E4 = 64, F4 = 65, G4 = 67, A4 = 69, G3 = 55, A3 = 57, B3 = 59;
-/** Første fire takter av refrenget («Jingle bells, jingle bells, jingle all the way»): brukes to ganger. */
-const JINGLE: [number, number][] = [[E4, 1], [E4, 1], [E4, 2], [E4, 1], [E4, 1], [E4, 2], [E4, 1], [G4, 1], [C4, 1.5], [D4, 0.5], [E4, 4]];
-const OH_WHAT_FUN: [number, number][] = [[F4, 1], [F4, 1], [F4, 1.5], [F4, 0.5], [F4, 1], [E4, 1], [E4, 1], [E4, 0.5], [E4, 0.5]];
-/** Hele melodien som [tone (MIDI-nummer, C-dur), lengde i fjerdedeler]: vers og refreng, 32 takter i 4/4. */
-export const JINGLE_BELLS: [number, number][] = [
-  // «Dashing through the snow, in a one-horse open sleigh, o'er the fields we go, laughing all the way»
-  [G3, 1], [E4, 1], [D4, 1], [C4, 1], [G3, 3], [G3, 0.5], [G3, 0.5], [G3, 1], [E4, 1], [D4, 1], [C4, 1], [A3, 4],
-  [A3, 1], [F4, 1], [E4, 1], [D4, 1], [B3, 4], [G4, 1], [G4, 1], [F4, 1], [D4, 1], [E4, 4],
-  // «Bells on bobtail ring, making spirits bright, what fun it is to ride and sing a sleighing song tonight»
-  [G3, 1], [E4, 1], [D4, 1], [C4, 1], [G3, 4], [G3, 1], [E4, 1], [D4, 1], [C4, 1], [A3, 3], [A3, 1],
-  [A3, 1], [F4, 1], [E4, 1], [D4, 1], [G4, 1], [G4, 1], [G4, 1], [G4, 1], [A4, 1], [G4, 1], [F4, 1], [D4, 1], [C4, 2], [G4, 2],
-  // refrenget
-  ...JINGLE, ...OH_WHAT_FUN, [E4, 1], [D4, 1], [D4, 1], [E4, 1], [D4, 2], [G4, 2],
-  ...JINGLE, ...OH_WHAT_FUN, [G4, 1], [G4, 1], [F4, 1], [D4, 1], [C4, 4],
-];
-/** Tempo (s per fjerdedel), pausen før melodien begynner på nytt (fjerdedeler), og hvor langt fram noter legges ut (s). */
-const BEAT_S = 0.3, MUSIC_REST_BEATS = 8, MUSIC_AHEAD_S = 0.35;
-/** Tonen spilles en oktav over notene, som et klokkespill. */
-const noteHz = (midi: number): number => 440 * 2 ** ((midi + 12 - 69) / 12);
+/** Julemusikken i sleden: ett stykke generert med ElevenLabs (`flypipe audio`), som går i sløyfe. Fila er stor
+ *  (rundt et halvt megabyte) og hentes derfor først når sleden tas i bruk, ikke sammen med de andre lydene. */
+const SLEIGH_MUSIC = "sleigh_music";
 
 /** Det nissen roper når han kaster pakker: går på omgang. */
 const SANTA_MERRY = ["santa_merry_1", "santa_merry_2", "santa_merry_3"];
@@ -101,8 +82,8 @@ export class GameAudio {
   /** Når hver talekanal er ledig igjen (AudioContext-tid), så utrop ikke snakker i munnen på hverandre. */
   private busy = { callout: 0, tower: 0, santa: 0 };
   private merry = 0;
-  /** Julemusikken: felles styrke for tonene, neste note i JINGLE_BELLS og når den skal slås an (AudioContext-tid). */
-  private music: { gain: GainNode; idx: number; at: number; on: boolean; notes: number } | null = null;
+  /** Julemusikken: styrken, og om fila er hentet (den hentes første gang sleden flyr). */
+  private music: { gain: GainNode; state: "idle" | "loading" | "playing" | "missing" } | null = null;
   private repeatAt = { stall: 0, gear: 0, warning: 0, terrain: 0 };
   private prev = { ra: Infinity, state: "", gearDown: true, flapCfg: -1, speedBrake: false, approach: -1, taxiCall: 0, craft: "", gifts: -1 };
   private pending: { at: number; run: () => void }[] = [];
@@ -119,8 +100,8 @@ export class GameAudio {
   }
 
   /** Tilstand for feilsøking: om lyden er i gang, og hvor mange filer som ble lest. */
-  get status(): { state: string; loaded: number; loops: number; played: string[]; musicNotes: number } {
-    return { state: this.ctx?.state ?? "ikke startet", loaded: this.buffers.size, loops: this.loops.size, played: this.played, musicNotes: this.music?.notes ?? 0 };
+  get status(): { state: string; loaded: number; loops: number; played: string[]; music: string } {
+    return { state: this.ctx?.state ?? "ikke startet", loaded: this.buffers.size, loops: this.loops.size, played: this.played, music: this.music?.state ?? "idle" };
   }
 
   /** Start uten å vente på tastetrykk. Virker bare der nettleseren tillater lyd uten brukerhandling. */
@@ -185,45 +166,29 @@ export class GameAudio {
     const musicGain = ctx.createGain();
     musicGain.gain.value = 0;
     musicGain.connect(this.master);
-    this.music = { gain: musicGain, idx: 0, at: 0, on: false, notes: 0 };
+    this.music = { gain: musicGain, state: "idle" };
     this.ready = true;
   }
 
-  /** Én klokkespilltone: grunntone og to overtoner som slås an og klinger ut. SYNTETISK klang. */
-  private chime(hz: number, at: number, seconds: number): void {
-    const ctx = this.ctx!, music = this.music!, ring = Math.max(0.7, seconds * 1.6);
-    for (const [ratio, level, type] of [[1, 0.16, "sine"], [2, 0.05, "triangle"], [3.01, 0.025, "sine"]] as const) {
-      const osc = ctx.createOscillator(), env = ctx.createGain();
-      osc.type = type;
-      osc.frequency.value = hz * ratio;
-      env.gain.setValueAtTime(0.0001, at);
-      env.gain.exponentialRampToValueAtTime(level, at + 0.006);
-      env.gain.exponentialRampToValueAtTime(0.0001, at + ring / ratio ** 0.5); // overtonene dør først
-      osc.connect(env).connect(music.gain);
-      osc.start(at);
-      osc.stop(at + ring + 0.05);
-    }
-    music.notes++;
-  }
-
-  /** Julemusikken: går mens sleden er i lufta eller ruller, og begynner forfra hver gang den settes i gang.
-   *  Notene legges ut litt fram i tid, så takten holder selv om bildene kommer ujevnt. */
+  /** Julemusikken: går mens sleden er i lufta eller ruller. Første gang hentes fila og settes i gang som en sløyfe
+   *  med styrke 0; siden skrus bare styrken opp og ned, så musikken fortsetter der den var. */
   private playMusic(on: boolean, volume: number, now: number): void {
-    const music = this.music;
-    if (!music) return;
-    music.gain.gain.setTargetAtTime(on ? volume : 0, now, 0.15);
-    if (!on) { music.on = false; return; }
-    if (!music.on || music.at < now - 0.2) { // nettopp startet, eller fanen har ligget i bakgrunnen
-      if (!music.on) music.idx = 0;
-      music.on = true;
-      music.at = now + 0.4;
-    }
-    while (music.at < now + MUSIC_AHEAD_S) {
-      const [midi, beats] = JINGLE_BELLS[music.idx];
-      this.chime(noteHz(midi), music.at, beats * BEAT_S);
-      music.at += beats * BEAT_S;
-      if (++music.idx === JINGLE_BELLS.length) { music.idx = 0; music.at += MUSIC_REST_BEATS * BEAT_S; }
-    }
+    const music = this.music, ctx = this.ctx;
+    if (!music || !ctx) return;
+    music.gain.gain.setTargetAtTime(on ? volume : 0, now, 0.25);
+    if (!on || music.state !== "idle") return;
+    music.state = "loading";
+    void (async () => {
+      try {
+        const buffer = await ctx.decodeAudioData(await (await fetch(`${this.baseUrl}/${SLEIGH_MUSIC}.mp3`)).arrayBuffer());
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        source.connect(music.gain);
+        source.start();
+        music.state = "playing";
+      } catch { music.state = "missing"; /* ingen musikkfil: sleden flyr uten */ }
+    })();
   }
 
   /** Spill en lyd én gang. `radio` gir telefonbånd og litt forvrengning, som over flyradio. */
@@ -288,7 +253,7 @@ export class GameAudio {
     // sleden: bjellene i stedet for motoren, fortere jo fortere reinsdyra løper
     this.loops.get("sleigh_bells")?.source.playbackRate.setTargetAtTime(0.85 + Math.min(1, P.spd / 80) * 0.3, now, 0.3);
     set("sleigh_bells", mix.bells);
-    this.playMusic(sleigh && flying, 0.7 * Math.max(near, 0.15), now);
+    this.playMusic(sleigh && flying, 0.32 * Math.max(near, 0.15), now);
     const wind = this.loops.get("wind");
     if (wind) {
       wind.source.playbackRate.setTargetAtTime(0.8 + P.spd / 250, now, 0.3);
